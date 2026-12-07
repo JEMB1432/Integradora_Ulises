@@ -1,0 +1,3 @@
+ALTER TABLE country_rates
+    ADD COLUMN require_region BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN require_phone BOOLEAN NOT NULL DEFAULT TRUE;

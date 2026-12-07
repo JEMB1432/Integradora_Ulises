@@ -1,0 +1,152 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: QuickUI HTTPS staging data stores, security groups and EC2 role
+Parameters:
+  Vpc:
+    Type: AWS::EC2::VPC::Id
+  DatabaseSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Private subnets in at least two availability zones
+  SettingsSecretArn:
+    Type: String
+    Description: ARN of the staging application secret
+  AlertTopicArn:
+    Type: String
+    Description: SNS topic with an operator subscription
+Resources:
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: QuickUI public HTTPS and redirect
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: MySQL from QuickUI EC2 only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref WebSecurityGroup
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: QuickUI private subnet group
+      SubnetIds: !Ref DatabaseSubnets
+  DatabaseParameters:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Family: mysql8.4
+      Description: Require TLS for QuickUI MySQL
+      Parameters:
+        require_secure_transport: '1'
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: mysql
+      EngineVersion: '8.4'
+      DBName: quickui_db
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      MasterUsername: quickui_database_owner
+      ManageMasterUserPassword: true
+      AutoMinorVersionUpgrade: true
+      BackupRetentionPeriod: 7
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      DBParameterGroupName: !Ref DatabaseParameters
+      VPCSecurityGroups: [!Ref DatabaseSecurityGroup]
+  Catalog:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+        - { AttributeName: activeCategory, AttributeType: S }
+        - { AttributeName: slug, AttributeType: S }
+        - { AttributeName: reviewProduct, AttributeType: S }
+        - { AttributeName: reviewSort, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: active-products-by-category
+          KeySchema:
+            - { AttributeName: activeCategory, KeyType: HASH }
+            - { AttributeName: slug, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: reviews-by-product
+          KeySchema:
+            - { AttributeName: reviewProduct, KeyType: HASH }
+            - { AttributeName: reviewSort, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+  AppLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 30
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: QuickUIStaging
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:DescribeTable, dynamodb:GetItem, dynamodb:PutItem, dynamodb:BatchGetItem, dynamodb:Query, dynamodb:Scan]
+                Resource: [!GetAtt Catalog.Arn, !Sub '${Catalog.Arn}/index/*']
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref SettingsSecretArn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents, logs:DescribeLogStreams]
+                Resource: !GetAtt AppLogs.Arn
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+  OperationsMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref AppLogs
+      FilterPattern: '?payment_incident ?operational_alert ?"APPLICATION FAILED TO START"'
+      MetricTransformations:
+        - { MetricNamespace: QuickUI/Staging, MetricName: OperationalAlerts, MetricValue: '1' }
+  OperationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmActions: [!Ref AlertTopicArn]
+      Namespace: QuickUI/Staging
+      MetricName: OperationalAlerts
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+Outputs:
+  Ec2SecurityGroup: { Value: !Ref WebSecurityGroup }
+  InstanceProfileName: { Value: !Ref InstanceProfile }
+  DatabaseHost: { Value: !GetAtt Database.Endpoint.Address }
+  CatalogTable: { Value: !Ref Catalog }
+  LogGroup: { Value: !Ref AppLogs }

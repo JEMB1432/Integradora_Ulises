@@ -1,0 +1,276 @@
+{
+  "products": [
+    {
+      "id": "playera-boxy-neblina",
+      "name": "Playera Boxy 'Neblina'",
+      "slug": "playera-boxy-neblina",
+      "category": "camisetas",
+      "categoryLabel": "Camisetas",
+      "brandLine": "Aura Atelier",
+      "collection": "Drop 01",
+      "badge": "Nuevo",
+      "badgeType": "primary",
+      "priceMxn": 850,
+      "description": "Playera silueta boxy pesada con serigrafía geométrica andina sobre algodón orgánico en tono arena suave.",
+      "composition": "100% Algodón Peinado 280 GSM",
+      "details": [
+        "Cuello acanalado grueso de 3cm que no pierde forma",
+        "Corte amplio de hombros caídos con caída limpia",
+        "Teñido mineral orgánico libre de químicos sintéticos"
+      ],
+      "careInstructions": [
+        "Lavar con prendas del mismo color a 30°C",
+        "No usar secadora eléctrica"
+      ],
+      "images": [
+        "https://lh3.googleusercontent.com/aida-public/AB6AXuBprbyRbq46buAM-SwOWOQg2R1viuq0JjhwFtFCEiOXPZmQv-ifnEbZnWrCt2Bp_s32ekYaTbdofmZPKYw3uJjd7O6NFaeaiRdzCvn1vpto253DlEn1vVi0pPcrhB1hWrbRwyYY4_4B5yCGG3b5EA9-fLzcX-BiMiGdAervxkdzGzna4DriLBADPcIrQZWO6cz9gJrDPRr1GF2-JXyFGrNpxiYHWgD93j89jrZqDw"
+      ],
+      "colors": [
+        {
+          "name": "Arena Mineral",
+          "hex": "#ede6db",
+          "available": true
+        }
+      ],
+      "sizes": [
+        {
+          "size": "S",
+          "label": "Cofre 112cm",
+          "stock": 0
+        },
+        {
+          "size": "M",
+          "label": "Cofre 118cm",
+          "stock": 6
+        }
+      ],
+      "measurements": [
+        {
+          "size": "S",
+          "chest": "112 cm",
+          "length": "68 cm",
+          "sleeve": "23 cm"
+        },
+        {
+          "size": "M",
+          "chest": "118 cm",
+          "length": "70 cm",
+          "sleeve": "24 cm"
+        }
+      ],
+      "rating": 5,
+      "reviewCount": 1,
+      "featuredInHome": true,
+      "featuredInCatalog": true,
+      "active": true
+    }
+  ],
+  "variants": [
+    {
+      "sku": "DEMO-NEBLINA-S-ARENA",
+      "productId": "playera-boxy-neblina",
+      "size": "S",
+      "color": "Arena Mineral",
+      "stock": 0
+    },
+    {
+      "sku": "DEMO-NEBLINA-M-ARENA",
+      "productId": "playera-boxy-neblina",
+      "size": "M",
+      "color": "Arena Mineral",
+      "stock": 6
+    }
+  ],
+  "reviews": [
+    {
+      "id": "demo-review-neblina",
+      "productId": "playera-boxy-neblina",
+      "author": "Compra de prueba",
+      "verifiedOrder": true,
+      "rating": 5,
+      "date": "2026-12-06",
+      "text": "El corte y el tejido coinciden con la descripción.",
+      "variantInfo": "M / Arena Mineral",
+      "status": "approved"
+    }
+  ],
+  "orders": [
+    {
+      "createdAt": "2026-12-06T18:30:00Z",
+      "customerEmail": "comprador@example.test",
+      "customerName": "Compra de prueba",
+      "shippingAddress": {
+        "country": "México",
+        "street": "Calle de Ejemplo 123",
+        "city": "Ciudad de México",
+        "postalCode": "06000"
+      },
+      "items": [
+        {
+          "id": "DEMO-NEBLINA-M-ARENA",
+          "productId": "playera-boxy-neblina",
+          "productName": "Playera Boxy 'Neblina'",
+          "priceMxn": 850,
+          "quantity": 1,
+          "size": "M",
+          "color": "Arena Mineral",
+          "image": "https://lh3.googleusercontent.com/aida-public/AB6AXuBprbyRbq46buAM-SwOWOQg2R1viuq0JjhwFtFCEiOXPZmQv-ifnEbZnWrCt2Bp_s32ekYaTbdofmZPKYw3uJjd7O6NFaeaiRdzCvn1vpto253DlEn1vVi0pPcrhB1hWrbRwyYY4_4B5yCGG3b5EA9-fLzcX-BiMiGdAervxkdzGzna4DriLBADPcIrQZWO6cz9gJrDPRr1GF2-JXyFGrNpxiYHWgD93j89jrZqDw",
+          "collection": "Drop 01",
+          "composition": "100% Algodón Peinado 280 GSM",
+          "maxStock": 6
+        }
+      ],
+      "subtotalMxn": 850,
+      "shippingMxn": 150,
+      "dapEstimatedMxn": 0,
+      "totalMxn": 1000,
+      "currencyUsed": "MXN",
+      "exchangeRateUsed": 1,
+      "paymentMethod": "mercadopago",
+      "paymentId": "",
+      "orderNumber": "AURA-2026-DEMO001",
+      "idempotencyKey": "demo-idempotency-1",
+      "status": "Pendiente de pago",
+      "timeline": [
+        {
+          "status": "Pendiente de pago",
+          "timestamp": "2026-12-06T18:30:00Z",
+          "note": "Evento de prueba"
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-06T18:30:00Z",
+      "customerEmail": "comprador@example.test",
+      "customerName": "Compra de prueba",
+      "shippingAddress": {
+        "country": "México",
+        "street": "Calle de Ejemplo 123",
+        "city": "Ciudad de México",
+        "postalCode": "06000"
+      },
+      "items": [
+        {
+          "id": "DEMO-NEBLINA-M-ARENA",
+          "productId": "playera-boxy-neblina",
+          "productName": "Playera Boxy 'Neblina'",
+          "priceMxn": 850,
+          "quantity": 1,
+          "size": "M",
+          "color": "Arena Mineral",
+          "image": "https://lh3.googleusercontent.com/aida-public/AB6AXuBprbyRbq46buAM-SwOWOQg2R1viuq0JjhwFtFCEiOXPZmQv-ifnEbZnWrCt2Bp_s32ekYaTbdofmZPKYw3uJjd7O6NFaeaiRdzCvn1vpto253DlEn1vVi0pPcrhB1hWrbRwyYY4_4B5yCGG3b5EA9-fLzcX-BiMiGdAervxkdzGzna4DriLBADPcIrQZWO6cz9gJrDPRr1GF2-JXyFGrNpxiYHWgD93j89jrZqDw",
+          "collection": "Drop 01",
+          "composition": "100% Algodón Peinado 280 GSM",
+          "maxStock": 6
+        }
+      ],
+      "subtotalMxn": 850,
+      "shippingMxn": 150,
+      "dapEstimatedMxn": 0,
+      "totalMxn": 1000,
+      "currencyUsed": "MXN",
+      "exchangeRateUsed": 1,
+      "paymentMethod": "mercadopago",
+      "paymentId": "demo-payment-002",
+      "orderNumber": "AURA-2026-DEMO002",
+      "idempotencyKey": "demo-idempotency-2",
+      "status": "Pagado",
+      "timeline": [
+        {
+          "status": "Pagado",
+          "timestamp": "2026-12-06T18:30:00Z",
+          "note": "Evento de prueba"
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-06T18:30:00Z",
+      "customerEmail": "comprador@example.test",
+      "customerName": "Compra de prueba",
+      "shippingAddress": {
+        "country": "México",
+        "street": "Calle de Ejemplo 123",
+        "city": "Ciudad de México",
+        "postalCode": "06000"
+      },
+      "items": [
+        {
+          "id": "DEMO-NEBLINA-M-ARENA",
+          "productId": "playera-boxy-neblina",
+          "productName": "Playera Boxy 'Neblina'",
+          "priceMxn": 850,
+          "quantity": 1,
+          "size": "M",
+          "color": "Arena Mineral",
+          "image": "https://lh3.googleusercontent.com/aida-public/AB6AXuBprbyRbq46buAM-SwOWOQg2R1viuq0JjhwFtFCEiOXPZmQv-ifnEbZnWrCt2Bp_s32ekYaTbdofmZPKYw3uJjd7O6NFaeaiRdzCvn1vpto253DlEn1vVi0pPcrhB1hWrbRwyYY4_4B5yCGG3b5EA9-fLzcX-BiMiGdAervxkdzGzna4DriLBADPcIrQZWO6cz9gJrDPRr1GF2-JXyFGrNpxiYHWgD93j89jrZqDw",
+          "collection": "Drop 01",
+          "composition": "100% Algodón Peinado 280 GSM",
+          "maxStock": 6
+        }
+      ],
+      "subtotalMxn": 850,
+      "shippingMxn": 150,
+      "dapEstimatedMxn": 0,
+      "totalMxn": 1000,
+      "currencyUsed": "MXN",
+      "exchangeRateUsed": 1,
+      "paymentMethod": "mercadopago",
+      "paymentId": "",
+      "orderNumber": "AURA-2026-DEMO003",
+      "idempotencyKey": "demo-idempotency-3",
+      "status": "Cancelado",
+      "cancellationReason": "FAILED_EXPIRED",
+      "timeline": [
+        {
+          "status": "Cancelado",
+          "timestamp": "2026-12-06T18:30:00Z",
+          "note": "Evento de prueba"
+        }
+      ]
+    },
+    {
+      "createdAt": "2026-12-06T18:30:00Z",
+      "customerEmail": "comprador@example.test",
+      "customerName": "Compra de prueba",
+      "shippingAddress": {
+        "country": "México",
+        "street": "Calle de Ejemplo 123",
+        "city": "Ciudad de México",
+        "postalCode": "06000"
+      },
+      "items": [
+        {
+          "id": "DEMO-NEBLINA-M-ARENA",
+          "productId": "playera-boxy-neblina",
+          "productName": "Playera Boxy 'Neblina'",
+          "priceMxn": 850,
+          "quantity": 1,
+          "size": "M",
+          "color": "Arena Mineral",
+          "image": "https://lh3.googleusercontent.com/aida-public/AB6AXuBprbyRbq46buAM-SwOWOQg2R1viuq0JjhwFtFCEiOXPZmQv-ifnEbZnWrCt2Bp_s32ekYaTbdofmZPKYw3uJjd7O6NFaeaiRdzCvn1vpto253DlEn1vVi0pPcrhB1hWrbRwyYY4_4B5yCGG3b5EA9-fLzcX-BiMiGdAervxkdzGzna4DriLBADPcIrQZWO6cz9gJrDPRr1GF2-JXyFGrNpxiYHWgD93j89jrZqDw",
+          "collection": "Drop 01",
+          "composition": "100% Algodón Peinado 280 GSM",
+          "maxStock": 6
+        }
+      ],
+      "subtotalMxn": 850,
+      "shippingMxn": 150,
+      "dapEstimatedMxn": 0,
+      "totalMxn": 1000,
+      "currencyUsed": "MXN",
+      "exchangeRateUsed": 1,
+      "paymentMethod": "mercadopago",
+      "paymentId": "demo-payment-004",
+      "orderNumber": "AURA-2026-DEMO004",
+      "idempotencyKey": "demo-idempotency-4",
+      "status": "En preparación",
+      "timeline": [
+        {
+          "status": "En preparación",
+          "timestamp": "2026-12-06T18:30:00Z",
+          "note": "Evento de prueba"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+[Unit]
+Description=QuickUI storefront API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=quickui
+Group=quickui
+Environment=SPRING_PROFILES_ACTIVE=staging
+EnvironmentFile=/etc/quickui/staging.env
+WorkingDirectory=/opt/quickui/current
+ExecStart=/usr/bin/java -jar /opt/quickui/current/quickui.jar
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RuntimeDirectory=quickui
+LogsDirectory=quickui
+Environment=LOGGING_FILE_NAME=/var/log/quickui/app.log
+
+[Install]
+WantedBy=multi-user.target

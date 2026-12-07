@@ -1,0 +1,6 @@
+{
+  "name": "AURA LATAM - Moda Juvenil y Streetwear",
+  "description": "Tienda en línea de moda streetwear juvenil latinoamericana con siluetas resort, checkout ágil como invitado, estimación arancelaria DAP en moneda local y gestión de pedidos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

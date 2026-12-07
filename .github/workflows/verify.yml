@@ -1,0 +1,54 @@
+name: QuickUI CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run lint && npm test && npm run build
+      - name: Start disposable databases
+        run: |
+          docker compose up -d --wait mysql dynamodb
+          node backend/dynamodb/seed-local.mjs
+      - name: Run Java and MySQL tests
+        env:
+          RUN_MYSQL_CHECKOUT_TESTS: 'true'
+        run: |
+          mvn -B -ntp -f backend/pom.xml verify
+          mvn -B -ntp -f backend/pom.xml dependency:tree -DoutputFile=target/dependency-tree.txt
+      - name: Start the API and validate the persisted catalog
+        shell: bash
+        run: |
+          java -jar backend/target/quickui-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev > /tmp/quickui.log 2>&1 &
+          trap 'kill "$!"; cat /tmp/quickui.log' EXIT
+          node scripts/catalog-smoke.mjs
+      - name: Scan repository and executable JAR
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          skip-dirs: node_modules,.git
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quickui-${{ github.sha }}
+          path: |
+            dist/
+            backend/target/quickui-backend-*.jar
+            backend/target/dependency-tree.txt

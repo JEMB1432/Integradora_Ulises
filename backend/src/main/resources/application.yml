@@ -1,0 +1,81 @@
+server:
+  address: 127.0.0.1
+  port: 8080
+  max-http-request-header-size: 16KB
+  forward-headers-strategy: native
+  tomcat:
+    max-http-form-post-size: 128KB
+    remoteip:
+      internal-proxies: '127\.0\.0\.1|::1|0:0:0:0:0:0:0:1'
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        secure: true
+        same-site: strict
+
+spring:
+  mvc:
+    log-request-details: false
+  application:
+    name: quickui-backend
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jackson2:
+    deserialization:
+      accept-float-as-int: false
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      connection-timeout: 5000
+  flyway:
+    user: ${SPRING_FLYWAY_USER}
+    password: ${SPRING_FLYWAY_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health:
+    probes.enabled: true
+    group.readiness.include: readinessState,db,catalog
+
+logging:
+  level:
+    org.springframework.web: INFO
+    org.hibernate.orm.jdbc.error: OFF
+
+quickui:
+  costs:
+    paypal-percent: ${QUICKUI_PAYPAL_FEE_PERCENT:}
+    paypal-fixed: ${QUICKUI_PAYPAL_FEE_FIXED_MXN:}
+    mercadopago-percent: ${QUICKUI_MP_FEE_PERCENT:}
+    mercadopago-fixed: ${QUICKUI_MP_FEE_FIXED_MXN:}
+  mail:
+    sender: ${QUICKUI_MAIL_SENDER:}
+    api-key: ${QUICKUI_RESEND_API_KEY:}
+  payments:
+    mercado-pago-enabled: ${QUICKUI_MP_ENABLED:false}
+    paypal-enabled: ${QUICKUI_PAYPAL_ENABLED:false}
+    public-origin: ${QUICKUI_PAYMENT_PUBLIC_ORIGIN:}
+    mercado-pago-token: ${QUICKUI_MP_TEST_ACCESS_TOKEN:}
+    mercado-pago-collector-id: ${QUICKUI_MP_COLLECTOR_ID:}
+    mercado-pago-webhook-secret: ${QUICKUI_MP_WEBHOOK_SECRET:}
+    paypal-client-id: ${QUICKUI_PAYPAL_CLIENT_ID:}
+    paypal-secret: ${QUICKUI_PAYPAL_SECRET:}
+    paypal-merchant-id: ${QUICKUI_PAYPAL_MERCHANT_ID:}
+    paypal-webhook-id: ${QUICKUI_PAYPAL_WEBHOOK_ID:}
+  catalog:
+    table: ${QUICKUI_DYNAMODB_TABLE:quickui-catalog}
+

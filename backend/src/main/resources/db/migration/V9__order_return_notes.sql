@@ -1,0 +1,1 @@
+ALTER TABLE orders ADD COLUMN return_notes VARCHAR(1000);
