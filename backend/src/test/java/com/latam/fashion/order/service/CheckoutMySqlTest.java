@@ -6,6 +6,8 @@ import com.latam.fashion.api.OrderConflict;
 import com.latam.fashion.api.StorefrontDto;
 import com.latam.fashion.catalog.DynamoCatalog;
 import com.latam.fashion.catalog.Inventory;
+import com.latam.fashion.buyer.BuyerAccounts;
+import org.springframework.mock.web.MockHttpSession;
 import com.latam.fashion.order.dto.Checkout.*;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -44,8 +46,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("dev")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"quickui.catalog.seed-demo=false", "quickui.checkout.expiration-interval-ms=3600000",
-                "quickui.payments.mercado-pago-webhook-secret=local-webhook-test",
                 "quickui.payments.paypal-merchant-id=TESTMERCHANT",
+                "quickui.mail.sender=sender@example.test", "quickui.mail.api-key=test-key",
+                "quickui.mail.interval-ms=3600000",
                 "quickui.costs.paypal-percent=4", "quickui.costs.paypal-fixed=5",
                 "server.address=127.0.0.1", "server.servlet.session.cookie.secure=true"})
 @AutoConfigureMockMvc
@@ -61,75 +64,24 @@ class CheckoutMySqlTest {
     @Autowired MockMvc mvc;
     @Autowired TestRestTemplate http;
     @MockitoBean DynamoCatalog catalog;
-    @MockitoSpyBean MercadoPagoSandbox mercadoPago;
     @MockitoSpyBean PayPalSandbox paypal;
     @Autowired SandboxPayments payments;
 
     @Test
-    void mercadoPagoVerifiesSignatureAndAmountAndAppliesEventsOnce() throws Exception {
-        var item = fixture("mp-payment", "1090", 1);
-        var input = checkout("MX", item.line(1));
-        var order = orders.createOrder(accepted(new Request(input.customerEmail(), input.customerName(),
-                input.shippingAddress(), "mercadopago", input.items())));
+    void retiredPaymentMethodRemainsVisibleOnHistoricalOrders() throws Exception {
+        var item = fixture("historical-payment", "1090", 1);
+        var order = orders.createOrder(accepted(checkout("MX", item.line(1))));
+        jdbc.update("""
+                UPDATE orders SET checkout_snapshot = JSON_SET(checkout_snapshot, '$.paymentMethod', 'mercadopago')
+                WHERE order_number = ?
+                """, order.orderNumber());
         var access = new SandboxPayments.Access(order.orderNumber(), order.idempotencyKey(), null);
-        doReturn(new GatewayHttp.Checkout("PREFERENCE-1", "https://sandbox.mercadopago.com.mx/checkout"))
-                .when(mercadoPago).start(any(), any());
-        assertThat(payments.start(access)).isEqualTo(payments.start(access));
-        verify(mercadoPago, times(1)).start(any(), any());
-
-        String requestId = "fixture-request";
-        String timestamp = "1742505638683";
-        var mac = javax.crypto.Mac.getInstance("HmacSHA256");
-        var utf8 = java.nio.charset.StandardCharsets.UTF_8;
-        mac.init(new javax.crypto.spec.SecretKeySpec("local-webhook-test".getBytes(utf8), "HmacSHA256"));
-        String hash = java.util.HexFormat.of().formatHex(mac.doFinal(
-                ("id:71391;request-id:" + requestId + ";ts:" + timestamp + ";").getBytes(utf8)));
-        String signature = "ts=" + timestamp + ",v1=" + hash;
-        var event = mapper.readTree("""
-                {"id":"EVENT-1","type":"payment","data":{"id":"71391"}}
-                """);
-
-        assertThatThrownBy(() -> payments.mercadoPagoWebhook(event, "71391", signature, "other-request"))
-                .isInstanceOf(PaymentFailure.class);
-        verify(mercadoPago, never()).payment(any());
-        doReturn(new GatewayHttp.Attempt("71391", order.orderNumber(), BigDecimal.ONE, "MXN", "APPROVED"))
-                .when(mercadoPago).payment("71391");
-        assertThatThrownBy(() -> payments.mercadoPagoWebhook(event, "71391", signature, requestId))
-                .isInstanceOf(PaymentFailure.class);
-        assertThat(payments.status(access, false).order().status()).isEqualTo("Pendiente de pago");
-
-        doReturn(new GatewayHttp.Attempt("71391", order.orderNumber(), order.totalMxn(), "MXN", "REJECTED"))
-                .when(mercadoPago).payment("71391");
-        payments.mercadoPagoWebhook(event, "71391", signature, requestId);
-        assertThat(payments.status(access, false).paymentStatus()).isEqualTo("REJECTED");
-        doReturn(new GatewayHttp.Attempt("71391", order.orderNumber(), order.totalMxn(), "MXN", "APPROVED"))
-                .when(mercadoPago).payment("71391");
-        var approval = ((ObjectNode) event.deepCopy()).put("id", "EVENT-APPROVED");
-        concurrent(4, () -> {
-            payments.mercadoPagoWebhook(approval, "71391", signature, requestId);
-            return null;
-        });
-        doReturn(new GatewayHttp.Attempt("71391", order.orderNumber(), order.totalMxn(), "MXN", "PENDING"))
-                .when(mercadoPago).payment("71391");
-        payments.mercadoPagoWebhook(event, "71391", signature, requestId);
-        var result = payments.status(access, false);
-        assertThat(result.order().status()).isEqualTo("Pagado");
-        assertThat(result.order().paymentId()).isEqualTo("71391");
-        assertThat(result.paymentStatus()).isEqualTo("APPROVED");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_webhook_events WHERE provider_event_id = 'EVENT-1'",
-                Integer.class)).isEqualTo(1);
-        assertThat(stock(item)).isZero();
-
-        doReturn(new GatewayHttp.Attempt("71391", order.orderNumber(), order.totalMxn(), "MXN", "PARTIALLY_REVERSED"))
-                .when(mercadoPago).payment("71391");
-        payments.mercadoPagoWebhook(((ObjectNode) event.deepCopy()).put("id", "EVENT-REFUND"), "71391", signature, requestId);
-        mvc.perform(put("/api/admin/orders/" + order.orderNumber() + "/status").with(user("operator").roles("ADMIN"))
-                .with(csrf()).contentType("application/json").content("{\"status\":\"PREPARING\"}"))
-                .andExpect(status().isConflict());
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM payment_reconciliation WHERE gateway_payment_id = '71391'
-                    AND reason = 'PAYMENT_PARTIALLY_REVERSED' AND status = 'OPEN'
-                """, Integer.class)).isEqualTo(1);
+        assertThatThrownBy(() -> payments.start(access)).isInstanceOfSatisfying(PaymentFailure.class, failure ->
+                assertThat(failure.code()).isEqualTo("PAYMENT_METHOD_RETIRED"));
+        var status = payments.status(access, true);
+        assertThat(status.order().paymentMethod()).isEqualTo("mercadopago");
+        assertThat(status.paymentStatus()).isEqualTo("RETIRED");
+        verify(paypal, never()).start(any(), any());
     }
 
     @Test
@@ -169,6 +121,30 @@ class CheckoutMySqlTest {
                 .andExpect(jsonPath("$.order.idempotencyKey").doesNotExist());
         assertThat(payments.status(access, true).order().status()).isEqualTo("Pagado");
         verify(paypal, times(1)).capture(eq("PAYPALORDER1"), any());
+
+        var event = mapper.readTree("""
+                {"id":"REFUND-EVENT","event_type":"PAYMENT.CAPTURE.REFUNDED",
+                 "resource":{"supplementary_data":{"related_ids":{"capture_id":"CAPTURE1","order_id":"PAYPALORDER1"}}}}
+                """);
+        var refunded = mapper.readTree("""
+                {"id":"CAPTURE1","status":"PARTIALLY_REFUNDED","amount":{"currency_code":"MXN","value":"%s"}}
+                """.formatted(order.totalMxn()));
+        var headers = new org.springframework.http.HttpHeaders();
+        doThrow(PaymentFailure.signature()).when(paypal).verifyWebhook(event, headers);
+        assertThatThrownBy(() -> payments.paypalWebhook(event, headers)).isInstanceOf(PaymentFailure.class);
+        verify(paypal, never()).captureDetails(any());
+        doNothing().when(paypal).verifyWebhook(event, headers);
+        doReturn(refunded).when(paypal).captureDetails("CAPTURE1");
+        payments.paypalWebhook(event, headers);
+        payments.paypalWebhook(event, headers);
+        assertThat(payments.status(recovery, false).paymentUnderReview()).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM payment_reconciliation WHERE gateway = 'paypal' AND gateway_payment_id = 'CAPTURE1'
+                    AND reason = 'PAYMENT_PARTIALLY_REVERSED' AND status = 'OPEN'
+                """, Integer.class)).isEqualTo(1);
+        mvc.perform(put("/api/admin/orders/" + order.orderNumber() + "/status").with(user("operator").roles("ADMIN"))
+                .with(csrf()).contentType("application/json").content("{\"status\":\"PREPARING\"}"))
+                .andExpect(status().isConflict());
     }
 
     @Test
@@ -274,7 +250,7 @@ class CheckoutMySqlTest {
             jdbc.update("UPDATE exchange_rates SET rate = 250 WHERE currency = 'COP'");
             mvc.perform(get("/api/config/checkout"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.countries[?(@.code == 'CO')]").isEmpty());
-            mvc.perform(post("/api/checkout/quote").contentType("application/json")
+            mvc.perform(post("/api/checkout/quote").session(registerBuyer(key() + "@example.test")).with(csrf()).contentType("application/json")
                             .content(mapper.writeValueAsBytes(request)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.fields['shippingAddress.country']").isNotEmpty());
@@ -291,10 +267,12 @@ class CheckoutMySqlTest {
     @Test
     void changedPriceReturnsReplacementQuoteBeforeTouchingStock() throws Exception {
         VariantFixture item = fixture("price", "850", 1);
-        var input = accepted(checkout("MX", item.line(1)));
+        var input = accepted(checkout("MX", item.line(1)).withEmail(key() + "@example.test"));
+        var buyer = registerBuyer(input.checkout().customerEmail());
+        addToCart(buyer, item.sku(), 1);
         stubProduct(item.productId(), "1050");
 
-        var response = mvc.perform(post("/api/orders").contentType("application/json")
+        var response = mvc.perform(post("/api/orders").session(buyer).with(csrf()).contentType("application/json")
                         .content(mapper.writeValueAsBytes(input)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("QUOTE_CHANGED"))
@@ -303,12 +281,100 @@ class CheckoutMySqlTest {
         assertThat(stock(item)).isEqualTo(1);
         String updatedToken = mapper.readTree(response.getContentAsByteArray()).at("/quote/quoteToken").asText();
         var updatedInput = new OrderRequest(input.checkout(), key(), updatedToken);
-        mvc.perform(post("/api/orders").contentType("application/json")
+        mvc.perform(post("/api/orders").session(buyer).with(csrf()).contentType("application/json")
                         .content(mapper.writeValueAsBytes(updatedInput)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Pendiente de pago"))
                 .andExpect(jsonPath("$.reservationExpiresAt").isNotEmpty())
                 .andExpect(jsonPath("$.items[0].priceMxn").value(1050));
+    }
+
+    @Test
+    void signedInBuyersOwnTheirCartAndOrdersAcrossSessions() throws Exception {
+        var item = fixture("buyer-cart", "850", 4);
+        String email = key() + "@example.test";
+        var first = registerBuyer(email);
+        var other = registerBuyer(key() + "@example.test");
+        var input = accepted(checkout("MX", item.line(1)).withEmail(email));
+        var orderBody = mapper.writeValueAsBytes(new OrderRequest(input.checkout().withEmail("otro@example.test"),
+                input.idempotencyKey(), input.quoteToken()));
+
+        mvc.perform(post("/api/orders").with(csrf()).contentType("application/json").content(orderBody))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/account/cart").session(first).contentType("application/json")
+                        .content(mapper.writeValueAsBytes(java.util.Map.of("sku", item.sku()))))
+                .andExpect(status().isForbidden());
+        addToCart(first, item.sku(), 1);
+        mvc.perform(get("/api/account/cart").session(other)).andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get("/api/admin/orders").session(first)).andExpect(status().isUnauthorized());
+
+        var response = mvc.perform(post("/api/orders").session(first).with(csrf()).contentType("application/json").content(orderBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.customerEmail").value(email)).andReturn().getResponse();
+        var order = mapper.readValue(response.getContentAsByteArray(), StorefrontDto.Order.class);
+        mvc.perform(post("/api/orders").session(other).with(csrf()).contentType("application/json").content(orderBody))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+        mvc.perform(get("/api/account/orders/" + order.orderNumber() + "/payment").session(other))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/account/orders").session(other)).andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        mvc.perform(post("/api/account/logout").session(first).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/account/cart").session(first)).andExpect(status().isUnauthorized());
+        var login = mvc.perform(post("/api/account/login").with(csrf()).contentType("application/json")
+                        .content(mapper.writeValueAsBytes(new BuyerAccounts.Credentials(email, "clave-de-prueba-larga"))))
+                .andExpect(status().isOk()).andReturn();
+        var second = (MockHttpSession) login.getRequest().getSession(false);
+        mvc.perform(get("/api/account/cart").session(second)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].quantity").value(1));
+        mvc.perform(get("/api/account/orders/" + order.orderNumber() + "/payment").session(second))
+                .andExpect(status().isOk());
+
+        addToCart(second, item.sku(), 2);
+        var verified = payment(order);
+        reservations.confirmVerifiedPayment(verified);
+        reservations.confirmVerifiedPayment(verified);
+        mvc.perform(get("/api/account/cart").session(second)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].quantity").value(1));
+        mvc.perform(get("/api/account/orders").session(second)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].tracking.status").value("Pagado"))
+                .andExpect(jsonPath("$[0].idempotencyKey").doesNotExist());
+    }
+
+    @Test
+    void legacyPurchasesRequireProofOfEmailOwnership() throws Exception {
+        var item = fixture("legacy-buyer", "850", 1);
+        String email = key() + "@example.test";
+        var order = orders.createOrder(accepted(checkout("MX", item.line(1)).withEmail(email)));
+        reservations.confirmVerifiedPayment(payment(order));
+        var buyer = registerBuyer(email);
+        mvc.perform(get("/api/account/orders").session(buyer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(post("/api/account/verification").session(buyer).with(csrf())).andExpect(status().isNoContent());
+        String message = jdbc.queryForObject("SELECT message FROM order_mail_outbox WHERE recipient = ? AND order_id IS NULL",
+                String.class, email);
+        String code = message.substring(message.length() - 32);
+        mvc.perform(post("/api/account/verification/confirm").session(buyer).with(csrf()).contentType("application/json")
+                        .content(mapper.writeValueAsBytes(java.util.Map.of("code", "a".repeat(32)))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/account/verification/confirm").session(buyer).with(csrf()).contentType("application/json")
+                        .content(mapper.writeValueAsBytes(java.util.Map.of("code", code))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.emailVerified").value(true));
+        mvc.perform(get("/api/account/orders").session(buyer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].tracking.orderNumber").value(order.orderNumber()));
+    }
+
+    private MockHttpSession registerBuyer(String email) throws Exception {
+        var response = mvc.perform(post("/api/account/register").with(csrf()).contentType("application/json")
+                        .content(mapper.writeValueAsBytes(new BuyerAccounts.Registration("Comprador", email, "clave-de-prueba-larga"))))
+                .andExpect(status().isCreated()).andReturn();
+        return (MockHttpSession) response.getRequest().getSession(false);
+    }
+
+    private void addToCart(MockHttpSession buyer, String sku, int expectedQuantity) throws Exception {
+        mvc.perform(post("/api/account/cart").session(buyer).with(csrf()).contentType("application/json")
+                        .content(mapper.writeValueAsBytes(java.util.Map.of("sku", sku))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].quantity").value(expectedQuantity));
     }
 
     @Test

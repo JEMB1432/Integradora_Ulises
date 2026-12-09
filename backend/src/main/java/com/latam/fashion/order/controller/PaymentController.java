@@ -35,21 +35,13 @@ public class PaymentController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(payments.status(access, true));
     }
 
-    @PostMapping("/mercadopago/webhook")
-    @ResponseStatus(HttpStatus.OK)
-    public void mercadoPago(@RequestBody JsonNode event, @RequestParam("data.id") String paymentId,
-                           @RequestHeader(name = "x-signature", required = false) String signature,
-                           @RequestHeader(name = "x-request-id", required = false) String requestId) {
-        payments.mercadoPagoWebhook(event, paymentId, signature, requestId);
-    }
-
     @PostMapping("/paypal/webhook")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void paypal(@RequestBody JsonNode event, @RequestHeader HttpHeaders headers) {
         payments.paypalWebhook(event, headers);
     }
 
-    @PostMapping("/webhook")
+    @PostMapping({"/webhook", "/mercadopago/webhook"})
     public ResponseEntity<ApiError> legacyWebhook() {
         return ResponseEntity.status(HttpStatus.GONE)
                 .body(new ApiError("WEBHOOK_DISABLED", "El webhook anterior está deshabilitado."));

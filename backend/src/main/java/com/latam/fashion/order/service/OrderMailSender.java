@@ -44,6 +44,11 @@ class OrderMailSender {
         if (sender.isBlank() || apiKey.isBlank()) return;
         LocalDateTime now = now();
         jdbc.update("""
+                UPDATE order_mail_outbox SET status = 'FAILED', last_error = 'VERIFICATION_EXPIRED', message = '', updated_at = ?
+                WHERE order_id IS NULL AND status IN ('PENDING', 'FAILED') AND message <> '' AND expires_at <= ?
+                  AND (lease_until IS NULL OR lease_until <= ?)
+                """, now, now, now);
+        jdbc.update("""
                 UPDATE order_mail_outbox SET status = 'FAILED', last_error = 'RETRY_WINDOW_EXPIRED', updated_at = ?
                 WHERE status = 'PENDING' AND first_attempt_at <= ? AND (lease_until IS NULL OR lease_until <= ?)
                 """, now, now.minusHours(23), now);
@@ -66,8 +71,9 @@ class OrderMailSender {
                     updated_at = ?
                 WHERE event_key = ? AND status = 'PENDING' AND attempts = ? AND next_attempt_at <= ?
                   AND (lease_until IS NULL OR lease_until <= ?)
+                  AND (expires_at IS NULL OR expires_at > ?)
                   AND (first_attempt_at IS NULL OR first_attempt_at > ?)
-                """, at.plusMinutes(2), attempt, at, at, mail.key(), mail.attempts(), at, at, at.minusHours(23)) != 1) return;
+                """, at.plusMinutes(2), attempt, at, at, mail.key(), mail.attempts(), at, at, at, at.minusHours(23)) != 1) return;
         try {
             var result = client.post().uri("/emails").headers(h -> h.setBearerAuth(apiKey))
                     .header("Idempotency-Key", mail.key())
@@ -81,7 +87,8 @@ class OrderMailSender {
             var sentAt = now();
             jdbc.update("""
                     UPDATE order_mail_outbox SET status = 'ACCEPTED', provider_id = ?, lease_until = NULL,
-                        last_error = NULL, updated_at = ?, next_attempt_at = ?
+                        last_error = NULL, updated_at = ?, next_attempt_at = ?,
+                        message = CASE WHEN order_id IS NULL THEN '' ELSE message END
                     WHERE event_key = ? AND attempts = ? AND status = 'PENDING'
                     """, id, sentAt, sentAt.plusMinutes(2), mail.key(), attempt);
         } catch (RestClientResponseException ex) {

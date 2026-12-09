@@ -60,6 +60,7 @@ public class Order {
     private LocalDateTime reservationExpiresAt;
     @Column(length = 1000)
     private String returnNotes;
+    private Long buyerId;
 
     public Order() {}
 
@@ -105,4 +106,7 @@ public class Order {
     @JsonIgnore
     public String getReturnNotes() { return returnNotes; }
     public void setReturnNotes(String value) { returnNotes = value; }
+    @JsonIgnore
+    public Long getBuyerId() { return buyerId; }
+    public void setBuyerId(Long buyerId) { this.buyerId = buyerId; }
 }

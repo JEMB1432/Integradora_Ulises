@@ -1,6 +1,6 @@
 # AURA LATAM / QuickUI
 
-Tienda de moda con compra como invitado, React/Vite y Spring Boot sobre Java 21. DynamoDB guarda fichas y reseñas. MySQL guarda pedidos, inventario y reservas. El checkout admite Mercado Pago y PayPal en sandbox, con verificación de webhooks. Consulta el [despliegue HTTPS de pruebas](deploy/README.md).
+Tienda de moda con React/Vite y Spring Boot sobre Java 21. El catálogo es público y las compras requieren una cuenta. DynamoDB guarda fichas y reseñas. MySQL guarda cuentas, cestas, pedidos, inventario y reservas. El checkout usa PayPal Sandbox y verifica sus webhooks. Consulta el [despliegue HTTPS de pruebas](deploy/README.md).
 
 ## Frontend local
 
@@ -48,9 +48,13 @@ Ejecuta `mvn -f backend/pom.xml test` para verificar los DTOs y los errores HTTP
 
 ### Cotización y reserva
 
+Al intentar añadir una prenda, la tienda solicita entrar o crear una cuenta. La cesta guarda las variantes por SKU en MySQL y se recupera al iniciar sesión de nuevo. En **Mis compras** aparecen los pedidos de la cuenta, su estado y la guía, además del botón para continuar un pago pendiente. Solo se retiran unidades de la cesta cuando Spring acredita el pago.
+
+El acceso por correo y número sigue disponible para rastrear pedidos individuales. Para vincular compras anteriores con **Mis compras**, solicita el código de verificación con la sesión iniciada. QuickUI envía el código al correo de la cuenta a través de Resend. Los pedidos nuevos se asocian a la cuenta que crea la reserva.
+
 Con una pasarela configurada, añade una variante con stock y cotiza con la dirección, provincia y teléfono. Aceptar la cotización crea un pedido pendiente con reserva de 15 minutos y abre la pasarela. Si cambian el precio o las tarifas, el checkout solicita una nueva aceptación. El enlace de retorno recupera el pago desde otra pestaña mientras la referencia sea válida. La tienda limpia la URL y mantiene el carrito en la pestaña original hasta confirmar el pago en el servidor.
 
-La API publica los países y las tarifas en `GET /api/config/checkout`. Envía `customerEmail`, `customerName`, `shippingAddress`, `paymentMethod` e `items` a `POST /api/checkout/quote`. Cada ítem lleva `productId`, `size`, `color` y `quantity`. En `POST /api/orders`, envía ese mismo cuerpo en `checkout`, junto con `quoteToken` e `idempotencyKey`. Los conflictos devuelven `409` y `QUOTE_CHANGED` incluye una cotización de reemplazo.
+La API publica los países y las tarifas en `GET /api/config/checkout`. Para cotizar y reservar, usa la sesión de comprador y el token obtenido en `GET /api/account/csrf`. Envía `customerEmail`, `customerName`, `shippingAddress`, `paymentMethod` e `items` a `POST /api/checkout/quote`. Spring usa el correo de la sesión. Cada ítem lleva `productId`, `size`, `color` y `quantity`. En `POST /api/orders`, envía ese mismo cuerpo en `checkout`, junto con `quoteToken` e `idempotencyKey`. Los conflictos devuelven `409` y `QUOTE_CHANGED` incluye una cotización de reemplazo.
 
 Las reservas vencidas vuelven al inventario. Un pago verificado recibido después del vencimiento queda registrado en `payment_reconciliation` para revisión, con el pedido cancelado y sin iniciar un envío. Las reservas anteriores a la migración `V2` se conservan para conciliación manual, ya que el proceso de expiración solo opera sobre reservas creadas con el nuevo flujo.
 
@@ -63,24 +67,21 @@ mvn -f backend/pom.xml test
 
 ### Pagos de prueba
 
-Configura estas variables en el proceso de Spring Boot. El origen debe servir React y reenviar `/api` al backend, incluidos los webhooks entrantes. Usa una cuenta vendedora y una compradora de prueba independientes por pasarela.
+Configura estas variables en el proceso de Spring Boot. El origen debe servir React y reenviar `/api` al backend, incluidos los webhooks entrantes. Usa las cuentas Business y Personal de PayPal Sandbox.
 
 | Variable | Valor |
 |---|---|
-| `QUICKUI_MP_ENABLED`, `QUICKUI_PAYPAL_ENABLED` | Activa cada pasarela con `true` después de cargar su configuración de prueba. |
-| `QUICKUI_PAYMENT_PUBLIC_ORIGIN` | Origen HTTPS accesible por las dos pasarelas, por ejemplo `https://tienda-pruebas.example.com`. |
-| `QUICKUI_MP_TEST_ACCESS_TOKEN` | Access Token de pruebas de la aplicación de Mercado Pago. |
-| `QUICKUI_MP_COLLECTOR_ID` | Identificador de la cuenta receptora de prueba de Mercado Pago. |
-| `QUICKUI_MP_WEBHOOK_SECRET` | Firma secreta de Webhooks de la aplicación de Mercado Pago. |
+| `QUICKUI_PAYPAL_ENABLED` | Activa PayPal con `true` después de cargar su configuración de prueba. |
+| `QUICKUI_PAYMENT_PUBLIC_ORIGIN` | Origen HTTPS accesible por PayPal, por ejemplo `https://tienda-pruebas.example.com`. |
 | `QUICKUI_PAYPAL_CLIENT_ID`, `QUICKUI_PAYPAL_SECRET` | Credenciales de la aplicación PayPal Sandbox. |
 | `QUICKUI_PAYPAL_MERCHANT_ID` | Merchant ID de la cuenta Business sandbox que recibe el pago. |
 | `QUICKUI_PAYPAL_WEBHOOK_ID` | ID del webhook registrado en esa misma aplicación de PayPal Sandbox. |
 
-Registra el evento **Pagos** de Mercado Pago en `/api/payments/mercadopago/webhook`. En PayPal, usa `/api/payments/paypal/webhook` y suscribe `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.PENDING`, `PAYMENT.CAPTURE.DENIED`, `PAYMENT.CAPTURE.REFUNDED` y `PAYMENT.CAPTURE.REVERSED`. La ruta genérica anterior devuelve `410`. [Notificaciones de Mercado Pago](https://www.mercadopago.com.mx/developers/es/docs/checkout-pro-preferences/payment-notifications) · [Eventos de PayPal](https://developer.paypal.com/payment-methods/webhooks/)
+Registra `/api/payments/paypal/webhook` y suscribe `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.PENDING`, `PAYMENT.CAPTURE.DENIED`, `PAYMENT.CAPTURE.REFUNDED` y `PAYMENT.CAPTURE.REVERSED`. Las rutas retiradas devuelven `410`. Los pedidos históricos de Mercado Pago se conservan para rastreo y conciliación administrativa. Antes de actualizar un entorno que haya usado esa pasarela, concilia los pagos pendientes en su panel. [Eventos de PayPal](https://developer.paypal.com/payment-methods/webhooks/)
 
 Spring crea el pago por el total guardado en MXN y captura PayPal al verificar el retorno de una orden aprobada. La tienda consulta al backend y conserva el carrito durante el pago pendiente, un rechazo o una cancelación. Si confirmas el pago, retira del carrito las unidades compradas. Las otras monedas se muestran como estimaciones. Flyway aplica `V4` para registrar sesiones de pasarela, intentos y eventos de webhook.
 
-Para probar ambos sandboxes, completa una compra aprobada, vuelve de una cancelación y prueba un rechazo con las herramientas de cada pasarela. Verifica el estado y la cuenta regresiva al recargar en la misma pestaña. Reenvía una notificación y comprueba que el pedido conserva un solo pago acreditado. La suite MySQL anterior verifica transiciones, duplicados, firmas alteradas, importes incorrectos y captura de PayPal con respuestas simuladas. [Compras de prueba de Mercado Pago](https://www.mercadopago.com.mx/developers/es/docs/checkout-pro-preferences/integration-test/test-purchases) · [PayPal Sandbox](https://developer.paypal.com/tools/sandbox/)
+Para probar PayPal Sandbox, usa la cuenta Business vinculada a la aplicación como vendedora y la cuenta Personal como compradora. Completa una compra aprobada, vuelve de una cancelación y prueba un rechazo. Verifica el estado y la cuenta regresiva al recargar. Reenvía una notificación y comprueba que el pedido conserva un solo pago acreditado. [PayPal Sandbox](https://developer.paypal.com/tools/sandbox/)
 
 ### Rastreo y administración
 
@@ -98,7 +99,7 @@ Desde **Pedidos**, busca el correo del cliente y abre un pedido con pago verific
 - En **Tarifas**, configura envío, impuesto, arancel, franquicia de referencia, cambio, margen y campos obligatorios de entrega por destino. Registra la fuente y la fecha de verificación antes de habilitar compras. El checkout conserva la estimación DAP y los importes aceptados para cada pedido. La franquicia en USD se guarda como referencia operativa.
 - En **Reseñas**, aprueba o rechaza los textos pendientes. La tienda exige el número de un pedido entregado y el correo de compra. El servidor verifica que ese pedido incluya la prenda y registra una reseña por pedido y producto. El correo y el número de pedido quedan fuera de la ficha pública.
 
-La migración `V5` guarda el desglose de costos al crear cada pedido. Define `QUICKUI_PAYPAL_FEE_PERCENT` y `QUICKUI_PAYPAL_FEE_FIXED_MXN` para PayPal, y `QUICKUI_MP_FEE_PERCENT` y `QUICKUI_MP_FEE_FIXED_MXN` para Mercado Pago. Usa el porcentaje efectivo que corresponda a tu cuenta y un importe fijo en MXN. El margen estimado resta comisión, costo de mercancía y flete base al total cobrado. El flete base se usa como costo estimado incluso cuando el envío es gratis para el comprador. La conversión del comercio es cero en este flujo, que cobra en MXN. El panel muestra **Sin datos** cuando no tiene un costo configurado o el pedido es anterior a `V5`. Los cambios de tarifas y costos se aplican a pedidos nuevos.
+La migración `V5` guarda el desglose de costos al crear cada pedido. Define `QUICKUI_PAYPAL_FEE_PERCENT` y `QUICKUI_PAYPAL_FEE_FIXED_MXN` con el porcentaje efectivo de tu cuenta PayPal y el importe fijo en MXN. El margen estimado resta comisión, costo de mercancía y flete base al total cobrado. El flete base se usa como costo estimado incluso cuando el envío es gratis para el comprador. La conversión del comercio es cero en este flujo, que cobra en MXN. El panel muestra **Sin datos** cuando no tiene un costo configurado o el pedido es anterior a `V5`. Los cambios de tarifas y costos se aplican a pedidos nuevos.
 
 ### Avisos por correo
 

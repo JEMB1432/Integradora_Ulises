@@ -2,6 +2,8 @@ package com.latam.fashion.api;
 
 public enum OrderConflict {
     STOCK_CONFLICT("No hay existencias suficientes para la variante solicitada."),
+    CART_CHANGED("La cesta cambió. Actualízala antes de reservar."),
+    ACTIVE_ORDER("Ya tienes un pedido pendiente. Continúa el pago desde Mis compras."),
     IDEMPOTENCY_CONFLICT("La clave de idempotencia ya corresponde a otra solicitud."),
     ORDER_STATUS_CONFLICT("El pedido no admite esa transición de estado.");
 

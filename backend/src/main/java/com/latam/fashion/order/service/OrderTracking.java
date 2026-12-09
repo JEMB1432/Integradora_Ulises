@@ -9,6 +9,10 @@ import java.security.MessageDigest;
 import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.List;
+import java.time.Instant;
+import java.math.BigDecimal;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,17 +34,28 @@ public class OrderTracking {
                 .filter(order -> MessageDigest.isEqual(
                         normalizeEmail(order.getCustomerEmail()).getBytes(StandardCharsets.UTF_8),
                         normalizeEmail(email).getBytes(StandardCharsets.UTF_8)))
-                .map(order -> {
-                    var shipping = shipments.findByOrder_Id(order.getId());
-                    var expires = order.getReservationExpiresAt();
-                    return new Tracking(order.getOrderNumber(), OrderEvents.statusLabel(order.getStatus()),
-                            shipping.map(Shipping::getCarrier).orElse(null),
-                            shipping.map(Shipping::getTrackingNumber).orElse(null),
-                            expires == null ? null : expires.toInstant(ZoneOffset.UTC),
-                            "FAILED_EXPIRED".equals(order.getStatus()) ? "FAILED_EXPIRED" : null,
-                            events.timeline(order));
-                });
+                .map(this::tracking);
     }
+
+    @Transactional(readOnly = true)
+    public List<Purchase> purchases(long buyer, int page) {
+        return orders.findByBuyerIdOrderByCreatedAtDescIdDesc(buyer, PageRequest.of(page, 20)).stream()
+                .map(order -> new Purchase(tracking(order), instant(order.getCreatedAt()), order.getTotalAmount(),
+                        order.getItems().stream().map(line -> new PurchaseItem(line.getProductNameCopy(), line.getQuantity())).toList()))
+                .toList();
+    }
+
+    private Tracking tracking(com.latam.fashion.order.model.Order order) {
+        var shipping = shipments.findByOrder_Id(order.getId());
+        return new Tracking(order.getOrderNumber(), OrderEvents.statusLabel(order.getStatus()),
+                shipping.map(Shipping::getCarrier).orElse(null), shipping.map(Shipping::getTrackingNumber).orElse(null),
+                instant(order.getReservationExpiresAt()), "FAILED_EXPIRED".equals(order.getStatus()) ? "FAILED_EXPIRED" : null,
+                events.timeline(order));
+    }
+
+    private static Instant instant(java.time.LocalDateTime date) { return date == null ? null : date.toInstant(ZoneOffset.UTC); }
+    public record Purchase(Tracking tracking, Instant createdAt, BigDecimal totalMxn, List<PurchaseItem> items) {}
+    public record PurchaseItem(String name, int quantity) {}
 
     static String normalizeEmail(String value) {
         return value.strip().toLowerCase(Locale.ROOT);

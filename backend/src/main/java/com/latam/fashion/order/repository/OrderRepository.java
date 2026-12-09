@@ -16,6 +16,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByOrderNumber(String orderNumber);
     Optional<Order> findByIdempotencyKey(String idempotencyKey);
     List<Order> findByCustomerEmailOrderByCreatedAtDesc(String customerEmail, Pageable limit);
+    List<Order> findByBuyerIdOrderByCreatedAtDescIdDesc(Long buyerId, Pageable limit);
+    Optional<Order> findByBuyerIdAndOrderNumber(Long buyerId, String orderNumber);
+    boolean existsByBuyerIdAndStatusAndReservationExpiresAtAfter(Long buyerId, String status, LocalDateTime now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id")

@@ -1,6 +1,7 @@
 package com.latam.fashion.order.service;
 
 import com.latam.fashion.catalog.Inventory;
+import com.latam.fashion.buyer.BuyerCart;
 import com.latam.fashion.order.model.Order;
 import com.latam.fashion.order.model.Payment;
 import com.latam.fashion.order.model.StockReservation.State;
@@ -22,10 +23,11 @@ public class ReservationService {
     private final Inventory inventory;
     private final OrderService checkout;
     private final OrderEvents events;
+    private final BuyerCart buyerCart;
 
     public ReservationService(OrderRepository orders, StockReservationRepository reservations, PaymentRepository payments,
                               Inventory inventory, OrderService checkout, OrderEvents events,
-                              PaymentIncidents incidents) {
+                              PaymentIncidents incidents, BuyerCart buyerCart) {
         this.orders = orders;
         this.reservations = reservations;
         this.payments = payments;
@@ -33,6 +35,7 @@ public class ReservationService {
         this.checkout = checkout;
         this.events = events;
         this.incidents = incidents;
+        this.buyerCart = buyerCart;
     }
 
     @Transactional
@@ -80,6 +83,7 @@ public class ReservationService {
         captured.setCreatedAt(now);
         payments.save(captured);
         order.setStatus("PAID");
+        if (order.getBuyerId() != null) buyerCart.clearPaidLines(order.getBuyerId(), order.getId());
         events.append(order, "PAID", now, "Se confirmó el pago del pedido.");
         return PaymentOutcome.CONFIRMED;
     }

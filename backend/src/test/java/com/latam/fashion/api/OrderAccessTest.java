@@ -40,6 +40,7 @@ class OrderAccessTest {
     @MockitoBean OrderService checkout;
     @MockitoBean OrderTracking tracking;
     @MockitoBean AdminOrders adminOrders;
+    @MockitoBean com.latam.fashion.buyer.BuyerAccounts buyers;
 
     @Test
     void lookupRequiresBothFieldsAndOldPublicReadsAreGone() throws Exception {

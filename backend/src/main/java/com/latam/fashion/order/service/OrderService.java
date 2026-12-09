@@ -7,6 +7,8 @@ import com.latam.fashion.api.RateLimited;
 import com.latam.fashion.api.StorefrontDto;
 import com.latam.fashion.api.StorefrontDto.CartItem;
 import com.latam.fashion.catalog.Inventory;
+import com.latam.fashion.buyer.BuyerAccounts;
+import com.latam.fashion.buyer.BuyerCart;
 import com.latam.fashion.order.dto.Checkout.Country;
 import com.latam.fashion.order.dto.Checkout.OrderRequest;
 import com.latam.fashion.order.dto.Checkout.Quote;
@@ -24,6 +26,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -46,13 +50,14 @@ public class OrderService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OrderCosts costs;
+    private final BuyerCart buyerCart;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
     public OrderService(OrderRepository orders, StockReservationRepository reservations, PaymentRepository payments,
                         ShippingRepository shipments, OrderEvents events, CheckoutPricing pricing,
                         Inventory inventory, JdbcTemplate jdbc, ObjectMapper mapper, OrderCosts costs,
-                        PlatformTransactionManager transactionManager) {
+                        PlatformTransactionManager transactionManager, BuyerCart buyerCart) {
         this.orders = orders;
         this.reservations = reservations;
         this.payments = payments;
@@ -63,6 +68,7 @@ public class OrderService {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.costs = costs;
+        this.buyerCart = buyerCart;
         write = new TransactionTemplate(transactionManager);
         write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         read = new TransactionTemplate(transactionManager);
@@ -75,24 +81,32 @@ public class OrderService {
     }
 
     public StorefrontDto.Order createOrder(OrderRequest input, String origin) {
+        return createOrder(input, origin, null);
+    }
+
+    public StorefrontDto.Order createOrder(OrderRequest input, String origin, BuyerAccounts.Account account) {
+        Long buyer = account == null ? null : account.id();
+        if (account != null) input = new OrderRequest(input.checkout().withEmail(account.email()),
+                input.idempotencyKey(), input.quoteToken());
+        String key = input.idempotencyKey();
         Request checkout = pricing.normalize(input.checkout());
-        String fingerprint = pricing.fingerprint(new OrderRequest(checkout, input.idempotencyKey(), input.quoteToken()));
-        var existing = replay(input.idempotencyKey(), fingerprint);
+        String fingerprint = pricing.fingerprint(new OrderRequest(checkout, key, input.quoteToken()));
+        var existing = replay(key, fingerprint, buyer);
         if (existing.isPresent()) return existing.get();
         if (origin != null) {
-            long retry = reservationsByOrigin.consume(origin, input.idempotencyKey(), fingerprint);
+            long retry = reservationsByOrigin.consume(origin, key, fingerprint);
             if (retry > 0) throw new RateLimited(retry);
         }
 
         Quote quote = pricing.quote(checkout, false);
         if (!quote.quoteToken().equals(input.quoteToken())) {
-            return replay(input.idempotencyKey(), fingerprint).orElseThrow(() -> new QuoteChanged(quote));
+            return replay(key, fingerprint, buyer).orElseThrow(() -> new QuoteChanged(quote));
         }
 
         try {
-            return write.execute(transaction -> create(checkout, input.idempotencyKey(), fingerprint, quote));
+            return write.execute(transaction -> create(checkout, key, fingerprint, quote, buyer));
         } catch (DataIntegrityViolationException exception) {
-            return replay(input.idempotencyKey(), fingerprint).orElseThrow(() -> exception);
+            return replay(key, fingerprint, buyer).orElseThrow(() -> exception);
         }
     }
 
@@ -112,15 +126,41 @@ public class OrderService {
                 }).distinct().toList()).orElse(List.of()));
     }
 
-    private Optional<StorefrontDto.Order> replay(String key, String fingerprint) {
-        return read.execute(transaction -> orders.findByIdempotencyKey(key).map(order -> {
-            if (!fingerprint.equals(order.getRequestFingerprint())) throw OrderConflict.IDEMPOTENCY_CONFLICT.failure();
-            return response(order);
-        }));
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Optional<StorefrontDto.Order> resumeBuyerOrder(long buyer, String number) {
+        return orders.findByBuyerIdAndOrderNumber(buyer, number)
+                .filter(order -> "PENDING_PAYMENT".equals(order.getStatus()) && order.getReservationExpiresAt() != null
+                        && order.getReservationExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)))
+                .map(this::response);
     }
 
-    private StorefrontDto.Order create(Request checkout, String key, String fingerprint, Quote quote) {
+    private Optional<StorefrontDto.Order> replay(String key, String fingerprint, Long buyer) {
+        return read.execute(transaction -> existingOrder(key, fingerprint, buyer));
+    }
+
+    private Optional<StorefrontDto.Order> existingOrder(String key, String fingerprint, Long buyer) {
+        return orders.findByIdempotencyKey(key).map(order -> {
+            if (!Objects.equals(buyer, order.getBuyerId()) || !fingerprint.equals(order.getRequestFingerprint())) {
+                throw OrderConflict.IDEMPOTENCY_CONFLICT.failure();
+            }
+            return response(order);
+        });
+    }
+
+    private StorefrontDto.Order create(Request checkout, String key, String fingerprint, Quote quote, Long buyer) {
         var now = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+        Map<String, String> cartLines;
+        if (buyer != null) {
+            buyerCart.lockBuyer(buyer);
+            var existing = existingOrder(key, fingerprint, buyer);
+            if (existing.isPresent()) return existing.get();
+            if (orders.existsByBuyerIdAndStatusAndReservationExpiresAtAfter(buyer, "PENDING_PAYMENT", now)) {
+                throw OrderConflict.ACTIVE_ORDER.failure();
+            }
+            cartLines = buyerCart.captureLines(buyer, quote.items());
+        } else {
+            cartLines = Map.of();
+        }
         var order = new Order();
         order.setOrderNumber("AURA-" + now.getYear() + "-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(java.util.Locale.ROOT));
         order.setCreatedAt(now);
@@ -129,6 +169,7 @@ public class OrderService {
         order.setIdempotencyKey(key);
         order.setRequestFingerprint(fingerprint);
         order.setCustomerEmail(checkout.customerEmail());
+        order.setBuyerId(buyer);
         order.setDestinationCountry(quote.country().code());
         order.setDisplayedCurrency(quote.currencyUsed());
         order.setExchangeRate(quote.exchangeRateUsed());
@@ -142,11 +183,11 @@ public class OrderService {
                 new StorefrontDto.Address(quote.country().name(), address.street(), address.city(), address.postalCode(),
                         address.region(), address.phone()),
                 checkout.paymentMethod(), quote.country())));
-        order.setItems(quote.items().stream().map(item -> orderItem(order, item)).toList());
+        order.setItems(quote.items().stream().map(item -> orderItem(order, item, cartLines.get(item.id()))).toList());
 
         // The unique insert claims the key before touching inventory.
         orders.saveAndFlush(order);
-        costs.snapshot(order, quote, checkout.paymentMethod());
+        costs.snapshot(order, quote);
         for (CartItem item : quote.items()) {
             if (!inventory.deduct(item.id(), item.quantity())) throw OrderConflict.STOCK_CONFLICT.failure();
             var reservation = new StockReservation();
@@ -165,13 +206,14 @@ public class OrderService {
         return response(order);
     }
 
-    private OrderItem orderItem(Order order, CartItem item) {
+    private OrderItem orderItem(Order order, CartItem item, String cartLine) {
         var line = new OrderItem();
         line.setOrder(order);
         line.setSku(item.id());
         line.setProductNameCopy(item.productName());
         line.setUnitPriceCopy(item.priceMxn());
         line.setQuantity(item.quantity());
+        line.setCartLineId(cartLine);
         line.setPresentationSnapshot(json(item));
         return line;
     }

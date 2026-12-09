@@ -21,6 +21,9 @@ final class StorefrontQuotaFilter extends OncePerRequestFilter {
     private final Map<String, RequestQuota> limits = Map.of(
             "/api/checkout/quote", new RequestQuota(MINUTE, 45),
             "/api/orders", new RequestQuota(MINUTE, 100),
+            "/api/account/login", new RequestQuota(TEN_MINUTES, 25),
+            "/api/account/register", new RequestQuota(TEN_MINUTES, 10),
+            "/api/account/verification", new RequestQuota(TEN_MINUTES, 15),
             "/api/payments/start", new RequestQuota(MINUTE, 15),
             "/api/payments/return", new RequestQuota(MINUTE, 30),
             "/api/payments/status", new RequestQuota(MINUTE, 80));

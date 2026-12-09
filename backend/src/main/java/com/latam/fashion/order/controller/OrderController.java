@@ -3,6 +3,7 @@ package com.latam.fashion.order.controller;
 import com.latam.fashion.order.dto.Checkout.OrderRequest;
 import com.latam.fashion.api.StorefrontDto;
 import com.latam.fashion.api.ApiError;
+import com.latam.fashion.buyer.BuyerAccounts;
 import com.latam.fashion.order.dto.OrderViews.Lookup;
 import com.latam.fashion.order.service.LookupLimiter;
 import com.latam.fashion.order.service.OrderService;
@@ -23,16 +24,19 @@ public class OrderController {
     private final OrderService orderService;
     private final OrderTracking tracking;
     private final LookupLimiter limiter;
+    private final BuyerAccounts accounts;
 
-    public OrderController(OrderService orderService, OrderTracking tracking, LookupLimiter limiter) {
+    public OrderController(OrderService orderService, OrderTracking tracking, LookupLimiter limiter, BuyerAccounts accounts) {
         this.orderService = orderService;
         this.tracking = tracking;
         this.limiter = limiter;
+        this.accounts = accounts;
     }
 
     @PostMapping
     public ResponseEntity<StorefrontDto.Order> createOrder(@Valid @RequestBody OrderRequest request, HttpServletRequest http) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(orderService.createOrder(request, http.getRemoteAddr()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(orderService.createOrder(request, http.getRemoteAddr(), accounts.current(http)));
     }
 
     @PostMapping("/lookup")

@@ -29,7 +29,6 @@ import static com.latam.fashion.order.service.GatewayHttp.*;
 @Service
 @EnableConfigurationProperties(PaymentSettings.class)
 public class SandboxPayments {
-    private static final String MP = "mercadopago";
     private static final String PP = "paypal";
     private static final Set<String> PAYPAL_CAPTURE_EVENTS = Set.of(
             "PAYMENT.CAPTURE.COMPLETED", "PAYMENT.CAPTURE.PENDING", "PAYMENT.CAPTURE.DENIED",
@@ -38,7 +37,6 @@ public class SandboxPayments {
     private final OrderService checkout;
     private final ReservationService reservations;
     private final JdbcTemplate jdbc;
-    private final MercadoPagoSandbox mercadoPago;
     private final PayPalSandbox paypal;
     private final PaymentIncidents incidents;
     private final PaymentSettings settings;
@@ -48,14 +46,13 @@ public class SandboxPayments {
     private final RequestQuota webhookBudget = new RequestQuota(java.time.Duration.ofMinutes(1), 240);
 
     SandboxPayments(OrderRepository orders, OrderService checkout, ReservationService reservations, JdbcTemplate jdbc,
-                    MercadoPagoSandbox mercadoPago, PayPalSandbox paypal, PaymentIncidents incidents,
+                    PayPalSandbox paypal, PaymentIncidents incidents,
                     PlatformTransactionManager transactionManager, PaymentSettings settings,
                     org.springframework.core.env.Environment environment) {
         this.orders = orders;
         this.checkout = checkout;
         this.reservations = reservations;
         this.jdbc = jdbc;
-        this.mercadoPago = mercadoPago;
         this.paypal = paypal;
         this.incidents = incidents;
         this.settings = settings;
@@ -80,8 +77,7 @@ public class SandboxPayments {
         if (work.session() != null) return new Redirect(work.session().approvalUrl(), expiration, work.token());
 
         try {
-            Checkout session = MP.equals(work.gateway()) ? mercadoPago.start(work.order(), work.token())
-                    : paypal.start(work.order(), work.token());
+            Checkout session = paypal.start(work.order(), work.token());
             transaction.executeWithoutResult(tx -> {
                 var order = orders.lockById(work.order().getId()).orElseThrow();
                 if (!active(order)) throw inactive();
@@ -90,7 +86,7 @@ public class SandboxPayments {
                 jdbc.update("""
                         INSERT INTO payment_checkouts (order_id, gateway, provider_order_id, approval_url)
                         VALUES (?, ?, ?, ?)
-                        """, order.getId(), work.gateway(), session.id(), session.approvalUrl());
+                        """, order.getId(), PP, session.id(), session.approvalUrl());
             });
             return new Redirect(session.approvalUrl(), expiration, work.token());
         } catch (RuntimeException failure) {
@@ -103,15 +99,19 @@ public class SandboxPayments {
         }
     }
 
-    private record StartWork(Order order, String gateway, Checkout session, String token, LocalDateTime lease) {}
+    private record StartWork(Order order, Checkout session, String token, LocalDateTime lease) {}
 
     private StartWork prepareStart(Access access) {
         Order order = authorized(access);
         if (!active(order)) throw inactive();
         String gateway = checkout.snapshot(order).paymentMethod();
-        if (!dev && !settings.availableMethods().contains(gateway)) throw PaymentFailure.unavailable();
-        Checkout session = session(order.getId(), gateway);
-        if (session != null) return new StartWork(order, gateway, session, tokenFor(order), null);
+        if (!PP.equals(gateway)) {
+            throw new PaymentFailure(HttpStatus.GONE, "PAYMENT_METHOD_RETIRED",
+                    "Este método de pago fue retirado. Cotiza de nuevo para pagar con PayPal.");
+        }
+        if (!dev && !settings.paypalEnabled()) throw PaymentFailure.unavailable();
+        Checkout session = session(order.getId());
+        if (session != null) return new StartWork(order, session, tokenFor(order), null);
         var current = now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         var lease = current.plusSeconds(60);
         byte[] entropy = new byte[32];
@@ -126,7 +126,7 @@ public class SandboxPayments {
                 WHERE order_id = ? AND (start_lease_until IS NULL OR start_lease_until <= ?)
                 """, lease, order.getId(), current);
         if (claimed != 1) throw startInProgress();
-        return new StartWork(order, gateway, null, tokenFor(order), lease);
+        return new StartWork(order, null, tokenFor(order), lease);
     }
 
     private String tokenFor(Order order) {
@@ -154,19 +154,14 @@ public class SandboxPayments {
 
     private void reconcileReturn(Access access) {
         var order = transaction.execute(tx -> authorized(access));
-        String gateway = checkout.snapshot(order).paymentMethod();
-        Checkout session = session(order.getId(), gateway);
+        if (!PP.equals(checkout.snapshot(order).paymentMethod())) return;
+        Checkout session = session(order.getId());
         if (session == null || access.providerId() == null) return;
-        java.util.List<Attempt> attempts;
-        if (PP.equals(gateway)) {
-            if (!session.id().equals(access.providerId())) throw PaymentFailure.mismatch();
-            attempts = capturePayPal(order, session.id());
-        } else {
-            attempts = java.util.List.of(mercadoPago.payment(access.providerId()));
-        }
+        if (!session.id().equals(access.providerId())) throw PaymentFailure.mismatch();
+        var attempts = capturePayPal(order, session.id());
         transaction.executeWithoutResult(tx -> {
             var locked = orders.lockById(order.getId()).orElseThrow();
-            attempts.forEach(payment -> observe(locked, gateway, payment));
+            attempts.forEach(payment -> observe(locked, PP, payment));
         });
     }
 
@@ -176,23 +171,9 @@ public class SandboxPayments {
                 SELECT status FROM payment_attempts WHERE order_id = ?
                 ORDER BY updated_at DESC, provider_payment_id DESC LIMIT 1
                 """, (row, index) -> row.getString("status"), order.getId());
-        return new Status(checkout.response(order, false), latest.isEmpty() ? null : latest.getFirst(), incidents.hasOpen(order));
-    }
-
-    public void mercadoPagoWebhook(JsonNode event, String paymentId, String signature, String requestId) {
-        mercadoPago.verify(signature, requestId, paymentId);
-        if (!"payment".equals(event.path("type").asText())) return;
-        if (!paymentId.equals(event.path("data").path("id").asText())) throw PaymentFailure.signature();
-        String eventId = id(event.path("id").asText());
-        if (recordedEvent(MP, eventId)) return;
-        consumeWebhookBudget(MP);
-        var payment = mercadoPago.payment(paymentId);
-        transaction.executeWithoutResult(tx -> {
-            var order = orders.lockByNumber(payment.reference()).orElse(null);
-            if (order != null && session(order.getId(), MP) != null && recordEvent(order, MP, eventId)) {
-                observe(order, MP, payment);
-            }
-        });
+        String status = "PENDING_PAYMENT".equals(order.getStatus()) && !PP.equals(checkout.snapshot(order).paymentMethod())
+                ? "RETIRED" : latest.isEmpty() ? null : latest.getFirst();
+        return new Status(checkout.response(order, false), status, incidents.hasOpen(order));
     }
 
     public void paypalWebhook(JsonNode event, HttpHeaders headers) {
@@ -328,10 +309,10 @@ public class SandboxPayments {
         return true;
     }
 
-    private Checkout session(long orderId, String gateway) {
+    private Checkout session(long orderId) {
         return jdbc.query("""
                 SELECT provider_order_id, approval_url FROM payment_checkouts WHERE order_id = ? AND gateway = ?
-                """, (row, index) -> new Checkout(row.getString(1), row.getString(2)), orderId, gateway)
+                """, (row, index) -> new Checkout(row.getString(1), row.getString(2)), orderId, PP)
                 .stream().findFirst().orElse(null);
     }
 

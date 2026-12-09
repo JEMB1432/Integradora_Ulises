@@ -9,6 +9,7 @@ import com.latam.fashion.order.service.OrderTracking;
 import com.latam.fashion.order.service.SandboxPayments;
 import com.latam.fashion.order.service.LookupLimiter;
 import com.latam.fashion.security.SecurityConfig;
+import com.latam.fashion.buyer.BuyerAccounts;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -22,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -47,6 +49,7 @@ class StorefrontContractTest {
     @MockitoBean OrderService orderService;
     @MockitoBean OrderTracking tracking;
     @MockitoBean SandboxPayments payments;
+    @MockitoBean BuyerAccounts buyers;
 
     @Test
     void productAndVariantsKeepTheirStorefrontShape() throws Exception {
@@ -87,34 +90,43 @@ class StorefrontContractTest {
 
     @Test
     void invalidInputIdentifiesFieldsAndBadJsonHasAStableCode() throws Exception {
-        mvc.perform(post("/api/orders").contentType("application/json")
+        mvc.perform(post("/api/orders").with(csrf()).contentType("application/json")
+                        .content(ORDER_REQUEST.replace("\"paypal\"", "\"mercadopago\"")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['checkout.paymentMethod']").isNotEmpty());
+        mvc.perform(post("/api/payments/mercadopago/webhook"))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("WEBHOOK_DISABLED"));
+        mvc.perform(post("/api/orders").with(csrf()).contentType("application/json")
                         .content(ORDER_REQUEST.replace("\"quantity\": 1", "\"quantity\": 0")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.message").isNotEmpty())
                 .andExpect(jsonPath("$.fields['checkout.items[0].quantity']").isNotEmpty());
-        mvc.perform(post("/api/orders").contentType("application/json")
+        mvc.perform(post("/api/orders").with(csrf()).contentType("application/json")
                         .content(ORDER_REQUEST.replace("\"quantity\": 1", "\"quantity\": 1.5")))
                 .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/orders").contentType("application/json").content("{"))
+        mvc.perform(post("/api/orders").with(csrf()).contentType("application/json").content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
     }
 
     @Test
     void unavailableStockReturnsAConflict() throws Exception {
-        when(orderService.createOrder(any(), any())).thenThrow(OrderConflict.STOCK_CONFLICT.failure());
+        when(buyers.current(any())).thenReturn(new BuyerAccounts.Account(1, "comprador@example.test", "Comprador", false));
+        when(orderService.createOrder(any(), any(), any())).thenThrow(OrderConflict.STOCK_CONFLICT.failure());
 
-        mvc.perform(post("/api/orders").contentType("application/json").content(ORDER_REQUEST))
+        mvc.perform(post("/api/orders").with(csrf()).contentType("application/json").content(ORDER_REQUEST))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("STOCK_CONFLICT"));
     }
 
     @Test
     void mismatchedIdempotencyKeyReturnsAConflict() throws Exception {
-        when(orderService.createOrder(any(), any())).thenThrow(OrderConflict.IDEMPOTENCY_CONFLICT.failure());
+        when(buyers.current(any())).thenReturn(new BuyerAccounts.Account(1, "comprador@example.test", "Comprador", false));
+        when(orderService.createOrder(any(), any(), any())).thenThrow(OrderConflict.IDEMPOTENCY_CONFLICT.failure());
 
-        mvc.perform(post("/api/orders").contentType("application/json").content(ORDER_REQUEST))
+        mvc.perform(post("/api/orders").with(csrf()).contentType("application/json").content(ORDER_REQUEST))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
     }

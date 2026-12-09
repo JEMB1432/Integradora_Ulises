@@ -1,0 +1,176 @@
+.store-modal[open] {
+  color: var(--aura-text);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  max-block-size: min(90dvh, calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  animation: store-modal-in 330ms var(--aura-entry) both;
+}
+
+.store-modal-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--aura-control) transparent;
+}
+
+html:has(.store-modal[open]) {
+  overflow: hidden;
+}
+
+.store-modal::backdrop {
+  background: rgb(20 20 20 / .56);
+  animation: store-backdrop-in 240ms ease-out both;
+}
+
+.store-modal[open][data-closing] {
+  animation: store-modal-out 160ms ease-in both;
+}
+
+.store-modal[data-closing]::backdrop {
+  animation: store-backdrop-out 160ms ease-in both;
+}
+
+.review-dialog-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--aura-panel);
+}
+
+.store-modal[aria-labelledby=review-dialog-title] > .store-modal-scroll {
+  scroll-padding-block-start: 76px;
+}
+
+@media (width < 640px) {
+  .store-filter-dialog {
+    inset-block: auto max(12px, env(safe-area-inset-bottom));
+    --store-modal-travel: 24px;
+  }
+}
+
+@keyframes store-modal-in {
+  from { opacity: 0; transform: translateY(var(--store-modal-travel, 12px)); }
+}
+
+@keyframes store-modal-out {
+  to { opacity: 0; transform: translateY(var(--store-modal-travel, 12px)); }
+}
+
+@keyframes store-backdrop-in { from { opacity: 0; } }
+@keyframes store-backdrop-out { to { opacity: 0; } }
+
+.store-disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 270ms var(--aura-entry), opacity 170ms ease-out;
+}
+
+.store-disclosure[data-expanded=true] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.store-disclosure-clip {
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.product-card-preview {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #edf0ee;
+  opacity: 0;
+  transition: opacity 230ms var(--aura-entry);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .product-card:has(.product-card-open:hover) .product-card-preview[data-loaded=true] {
+    opacity: 1;
+    transition-delay: 90ms;
+  }
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .store-select, .store-select::picker(select) { appearance: base-select; }
+  .store-select { align-items: center; }
+
+  .store-select::picker(select) {
+    max-block-size: min(18rem, 50dvh);
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--aura-line);
+    border-radius: var(--aura-radius);
+    background: var(--aura-panel);
+    color: var(--aura-text);
+    box-shadow: 0 10px 24px rgb(20 20 20 / .15);
+    overscroll-behavior: contain;
+    opacity: 0;
+    translate: 0 -4px;
+    transition: opacity 150ms ease-out, translate 190ms var(--aura-entry),
+      display 190ms allow-discrete, overlay 190ms allow-discrete;
+  }
+
+  .store-select:open::picker(select) { opacity: 1; translate: none; }
+
+  @starting-style {
+    .store-select:open::picker(select) { opacity: 0; translate: 0 -4px; }
+  }
+
+  .store-select::picker-icon { transition: rotate 190ms var(--aura-entry); }
+  .store-select:open::picker-icon { rotate: 180deg; }
+
+  .store-select option {
+    min-block-size: 44px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .store-select option:checked { background: var(--color-primary-container); color: var(--color-on-primary-container); }
+  .store-select option:is(:hover, :focus-visible):not(:disabled) { background: var(--color-surface-container); }
+  .store-select option:disabled { opacity: .55; }
+}
+
+.store-bag span { animation: store-bag-count 260ms var(--aura-entry) both; }
+@keyframes store-bag-count { 0% { scale: .8; } 48% { scale: 1.12; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .editorial-visual {
+      view-timeline-name: --editorial-image;
+      animation: editorial-frame linear both;
+      animation-timeline: --editorial-image;
+      animation-range: entry 4% entry 100%;
+    }
+
+    .editorial-visual img {
+      animation: editorial-drift linear both;
+      animation-timeline: --editorial-image;
+      animation-range: entry 0% exit 100%;
+    }
+  }
+}
+
+@keyframes editorial-frame {
+  from { clip-path: inset(8% 5% round var(--aura-radius)); }
+  to { clip-path: inset(0 round var(--aura-radius)); }
+}
+
+@keyframes editorial-drift {
+  from { transform: translateY(-5%) scale(1.12); }
+  to { transform: translateY(5%) scale(1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .store-modal { --store-modal-travel: 0px; }
+  .store-select::picker(select) { translate: none; transition-duration: 0s; }
+  .store-select::picker-icon { transition-duration: 0s; }
+  .store-bag span { animation: none; }
+}

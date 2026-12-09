@@ -86,7 +86,10 @@ public class CheckoutPricing {
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Quote quote(Request request, boolean requireStock) {
-        if (!allowDemoRates && !paymentSettings.availableMethods().contains(request.paymentMethod())) {
+        if (!"paypal".equals(request.paymentMethod())) {
+            throw new InvalidFieldException("paymentMethod", "Selecciona PayPal.");
+        }
+        if (!allowDemoRates && !paymentSettings.paypalEnabled()) {
             throw PaymentFailure.unavailable();
         }
         Country country = activeCountry(request.shippingAddress().country());

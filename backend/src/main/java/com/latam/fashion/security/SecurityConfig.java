@@ -62,6 +62,9 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper) throws Exception {
         var adminRequests = PathPatternRequestMatcher.withDefaults().matcher("/api/admin/**");
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var buyerRequests = new org.springframework.security.web.util.matcher.OrRequestMatcher(
+                paths.matcher("/api/account/**"), paths.matcher("/api/checkout/quote"), paths.matcher("/api/orders"));
         var audit = org.slf4j.LoggerFactory.getLogger("quickui.admin");
         AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -72,7 +75,7 @@ public class SecurityConfig {
         http
             .addFilterBefore(new StorefrontQuotaFilter(mapper), UsernamePasswordAuthenticationFilter.class)
             .csrf(csrf -> csrf.requireCsrfProtectionMatcher(request ->
-                adminRequests.matches(request)
+                (adminRequests.matches(request) || buyerRequests.matches(request))
                     && !java.util.Set.of("GET", "HEAD", "OPTIONS", "TRACE").contains(request.getMethod())))
             .requestCache(cache -> cache.disable())
             .sessionManagement(session -> session.sessionFixation(fixation -> fixation.newSession()))
@@ -100,7 +103,7 @@ public class SecurityConfig {
                     response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                     response.setContentType("application/json");
                     mapper.writeValue(response.getOutputStream(),
-                            new ApiError("ACCESS_DENIED", "Se requiere un rol administrativo."));
+                            new ApiError("ACCESS_DENIED", "La solicitud no está autorizada."));
                 })
             )
             .formLogin(login -> login.loginPage("/api/admin/login").loginProcessingUrl("/api/admin/login")

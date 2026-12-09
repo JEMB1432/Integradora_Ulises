@@ -1,11 +1,12 @@
 import type { ApiError, CartItem, Order } from '../types';
 import type { SupportedCurrency } from '../utils/pricing';
+import { buyerCsrfHeaders } from './buyerApi';
 
 export interface CheckoutRequest {
   customerEmail: string;
   customerName: string;
   shippingAddress: Order['shippingAddress'];
-  paymentMethod: Order['paymentMethod'];
+  paymentMethod: 'paypal';
   items: Pick<CartItem, 'productId' | 'size' | 'color' | 'quantity'>[];
 }
 
@@ -26,7 +27,7 @@ export interface CheckoutCountry {
 export interface CheckoutConfig {
   freeShippingThresholdMxn: number;
   countries: CheckoutCountry[];
-  paymentMethods: Order['paymentMethod'][];
+  paymentMethods: 'paypal'[];
   supportEmail?: string;
 }
 
@@ -57,16 +58,17 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-const post = <T>(path: string, data: unknown) => request<T>(path, {
+const post = <T>(path: string, data: unknown, headers?: Record<string, string>) => request<T>(path, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
+  headers: { 'Content-Type': 'application/json', ...headers },
   body: JSON.stringify(data),
 });
 
 export const loadCheckoutConfig = (signal: AbortSignal) => request<CheckoutConfig>('/api/config/checkout', { signal });
-export const quoteCheckout = (checkout: CheckoutRequest) => post<Quote>('/api/checkout/quote', checkout);
-export const reserveCheckout = (checkout: CheckoutRequest, idempotencyKey: string, quoteToken: string) =>
-  post<Order>('/api/orders', { checkout, idempotencyKey, quoteToken });
+export const quoteCheckout = async (checkout: CheckoutRequest) =>
+  post<Quote>('/api/checkout/quote', checkout, await buyerCsrfHeaders());
+export const reserveCheckout = async (checkout: CheckoutRequest, idempotencyKey: string, quoteToken: string) =>
+  post<Order>('/api/orders', { checkout, idempotencyKey, quoteToken }, await buyerCsrfHeaders());
 
 const ATTEMPT_KEY = 'quickui.checkout-attempt';
 
@@ -120,10 +122,9 @@ export function readPaymentReturn(): PaymentReturn | null {
     const returnToken = url.searchParams.get('resume');
     if (returnToken && /^[a-f0-9]{64}$/.test(returnToken)) savePayment({ returnToken });
     const interrupted = url.searchParams.get('payment') === 'interrupted';
-    const candidate = ['token', 'payment_id', 'collection_id']
-      .map(key => url.searchParams.get(key))
-      .find(value => value && value !== 'null' && /^[A-Za-z0-9_-]{1,191}$/.test(value));
-    const result = { interrupted, providerId: interrupted && url.searchParams.has('token') ? undefined : candidate || undefined };
+    const candidate = url.searchParams.get('token');
+    const providerId = !interrupted && candidate && /^[A-Za-z0-9_-]{1,191}$/.test(candidate) ? candidate : undefined;
+    const result = { interrupted, providerId };
     sessionStorage.setItem(PAYMENT_RETURN_KEY, JSON.stringify(result));
     window.history.replaceState(null, '', url.pathname + url.hash);
   }

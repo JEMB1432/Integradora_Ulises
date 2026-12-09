@@ -18,17 +18,14 @@ import org.springframework.stereotype.Repository;
 public class OrderCosts {
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
-    private final Map<String, Fee> fees;
+    private final Fee paypalFee;
 
     OrderCosts(JdbcTemplate jdbc, NamedParameterJdbcTemplate namedJdbc,
                @Value("${quickui.costs.paypal-percent:}") BigDecimal paypalPercent,
-               @Value("${quickui.costs.paypal-fixed:}") BigDecimal paypalFixed,
-               @Value("${quickui.costs.mercadopago-percent:}") BigDecimal mercadoPagoPercent,
-               @Value("${quickui.costs.mercadopago-fixed:}") BigDecimal mercadoPagoFixed) {
+               @Value("${quickui.costs.paypal-fixed:}") BigDecimal paypalFixed) {
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
-        this.fees = Map.of("paypal", new Fee(paypalPercent, paypalFixed),
-                "mercadopago", new Fee(mercadoPagoPercent, mercadoPagoFixed));
+        this.paypalFee = new Fee(paypalPercent, paypalFixed);
     }
 
     public Map<String, BigDecimal> unitCosts() {
@@ -52,7 +49,7 @@ public class OrderCosts {
                 """, productId, unitCost, unitCost);
     }
 
-    void snapshot(Order order, Quote quote, String gateway) {
+    void snapshot(Order order, Quote quote) {
         var products = quote.items().stream().map(item -> item.productId()).distinct().toList();
         var unitCosts = namedJdbc.query("""
                 SELECT product_id, unit_cost_mxn FROM product_costs WHERE product_id IN (:products)
@@ -61,9 +58,8 @@ public class OrderCosts {
         var merchandise = complete ? quote.items().stream()
                 .map(item -> unitCosts.get(item.productId()).multiply(BigDecimal.valueOf(item.quantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add) : null;
-        var fee = fees.get(gateway);
-        BigDecimal estimate = fee.percent() == null || fee.fixed() == null ? null : quote.totalMxn()
-                .multiply(fee.percent().movePointLeft(2)).add(fee.fixed()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal estimate = paypalFee.percent() == null || paypalFee.fixed() == null ? null : quote.totalMxn()
+                .multiply(paypalFee.percent().movePointLeft(2)).add(paypalFee.fixed()).setScale(2, RoundingMode.HALF_UP);
         jdbc.update("""
                 INSERT INTO order_costs
                     (order_id, gateway_fee_mxn, conversion_cost_mxn, shipping_cost_mxn, merchandise_cost_mxn)

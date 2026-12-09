@@ -29,7 +29,7 @@ test('a retried checkout reuses its persisted key and a changed checkout gets a 
     assert.deepEqual(readAttempt(afterReload), original);
     assert.doesNotMatch([...values.values()].join(), /cliente@example\.test|Calle de prueba/);
 
-    const otherAttempt = await checkoutFingerprint({ ...checkout, paymentMethod: 'mercadopago' });
+    const otherAttempt = await checkoutFingerprint({ ...checkout, items: [{ ...checkout.items[0], quantity: 2 }] });
     assert.equal(readAttempt(otherAttempt), null);
     assert.notEqual(saveAttempt(otherAttempt, 'b'.repeat(64)).idempotencyKey, original.idempotencyKey);
     clearAttempt();

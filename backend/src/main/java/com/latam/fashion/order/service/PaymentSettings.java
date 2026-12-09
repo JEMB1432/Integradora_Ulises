@@ -2,33 +2,25 @@ package com.latam.fashion.order.service;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.List;
 
 @ConfigurationProperties("quickui.payments")
-public record PaymentSettings(String publicOrigin, String mercadoPagoToken, String mercadoPagoCollectorId,
-                              String mercadoPagoWebhookSecret, String paypalClientId, String paypalSecret,
-                              String paypalMerchantId, String paypalWebhookId,
-                              boolean mercadoPagoEnabled, boolean paypalEnabled) {
+public record PaymentSettings(String publicOrigin, String paypalClientId, String paypalSecret,
+                              String paypalMerchantId, String paypalWebhookId, boolean paypalEnabled) {
     public PaymentSettings {
-        if (mercadoPagoEnabled) validate("Mercado Pago", publicOrigin, mercadoPagoToken,
-                mercadoPagoCollectorId, mercadoPagoWebhookSecret);
-        if (paypalEnabled) validate("PayPal", publicOrigin, paypalClientId, paypalSecret, paypalMerchantId, paypalWebhookId);
+        if (paypalEnabled) validate(publicOrigin, paypalClientId, paypalSecret, paypalMerchantId, paypalWebhookId);
     }
 
     public List<String> availableMethods() {
-        var available = new ArrayList<String>();
-        if (mercadoPagoEnabled) available.add("mercadopago");
-        if (paypalEnabled) available.add("paypal");
-        return List.copyOf(available);
+        return paypalEnabled ? List.of("paypal") : List.of();
     }
 
-    private static void validate(String provider, String origin, String... values) {
+    private static void validate(String origin, String... values) {
         try {
             require(values);
             httpsOrigin(origin);
         } catch (PaymentFailure ex) {
-            throw new IllegalArgumentException("Completa la configuración de " + provider + " y el origen HTTPS.");
+            throw new IllegalArgumentException("Completa la configuración de PayPal y el origen HTTPS.");
         }
     }
 

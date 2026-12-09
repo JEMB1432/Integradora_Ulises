@@ -1,6 +1,6 @@
 # QuickUI · Plan de modificaciones pendientes
 
-Revisión del 7 de diciembre de 2026. El alcance es completar el MVP de compra como invitado con Mercado Pago y PayPal de prueba, y dejarlo verificable en un entorno de pruebas HTTPS. La arquitectura sigue la [guía de implementación](GUIA_IMPLEMENTACION.md), con React y Spring Boot en EC2, catálogo y reseñas en DynamoDB, y pedidos e inventario transaccional en MySQL. El [PRD](docs/aistudio/PRD_1b94a245.md) conserva los criterios CA-01 a CA-29. Las [notas de AI Studio](docs/aistudio/AGENTS_579211c6.md) describen el diseño anterior con MongoDB.
+Revisión del 7 de diciembre de 2026. El alcance es completar el MVP de compra como invitado con PayPal de prueba como único método, y dejarlo verificable en un entorno de pruebas HTTPS. La arquitectura sigue la [guía de implementación](GUIA_IMPLEMENTACION.md), con React y Spring Boot en EC2, catálogo y reseñas en DynamoDB, y pedidos e inventario transaccional en MySQL. El [PRD](docs/aistudio/PRD_1b94a245.md) conserva los criterios CA-01 a CA-29. Las [notas de AI Studio](docs/aistudio/AGENTS_579211c6.md) describen el diseño anterior con MongoDB.
 
 ## Estado verificado
 
@@ -8,13 +8,13 @@ Revisión del 7 de diciembre de 2026. El alcance es completar el MVP de compra c
 |---|---|---|
 | Frontend | Inicio, catálogo y ficha leen la API. El carrito parte vacío y persiste en la pestaña. Checkout cotiza, crea el pedido, abre la pasarela y consulta el estado del backend. | Validación móvil y de escritorio con el entorno completo, recuperación del retorno de pago y contenido de ayuda. [Flujo principal](src/App.tsx) · [Checkout](src/components/CheckoutScreen.tsx) |
 | Backend y datos | Flyway incluye V1 a V5. El perfil `dev` carga datos de muestra. El inventario, las líneas y las reservas comparten transacción MySQL. El catálogo usa DynamoDB y consulta el stock por SKU en MySQL. | Comprobar un arranque integral con DynamoDB y MySQL desde cero. Conciliar las reservas anteriores a V2 si se adopta una base existente. [Arranque local](README.md#entorno-local) · [Migraciones](backend/src/main/resources/db/migration) |
-| Pago y rastreo | Webhooks por pasarela con verificación y cotejo del pago. El webhook anterior responde `410`. La reserva vence y se libera. El rastreo pide correo y número, y el historial por correo está protegido en el panel. | Probar ambas pasarelas con cuentas de prueba por HTTPS y completar el tratamiento de incidencias de pago. [Pagos](backend/src/main/java/com/latam/fashion/order/service/SandboxPayments.java) · [Rastreo](backend/src/main/java/com/latam/fashion/order/controller/OrderController.java) |
+| Pago y rastreo | Webhook de PayPal con verificación y cotejo del pago. Las rutas retiradas responden `410`. La reserva vence y se libera. El rastreo pide correo y número, y el historial por correo está protegido en el panel. | Probar PayPal Sandbox por HTTPS y completar el tratamiento de incidencias de pago. [Pagos](backend/src/main/java/com/latam/fashion/order/service/SandboxPayments.java) · [Rastreo](backend/src/main/java/com/latam/fashion/order/controller/OrderController.java) |
 | Administración y correo | Sesión administrativa con rol, cookie y CSRF. Hay flujos de inventario, visibilidad, guía, tarifas y moderación. La cola de correo conserva intentos y consulta el estado en Resend. | Limitar intentos de acceso, auditar cambios operativos y verificar entrega con un remitente de pruebas. [Seguridad](backend/src/main/java/com/latam/fashion/security/SecurityConfig.java) · [Correo](backend/src/main/java/com/latam/fashion/order/service/OrderMailSender.java) |
 | Despliegue | Compose y aprovisionamiento de DynamoDB para desarrollo. La guía describe el despliegue en AWS. | Versionar y validar la configuración de AWS, proxy, entrega de artefactos, alertas y restauración. [Compose](compose.yml) · [Despliegue previsto](GUIA_IMPLEMENTACION.md#7-desplegar-y-validar-en-aws--p1) |
 
 - **Frontend.** `npm run lint`, `npm test` (5 pruebas) y `npm run build` pasaron. El build se generó en una carpeta temporal y quedó compuesto por el HTML, CSS y JavaScript de la tienda. Los Markdown y prototipos de AI Studio quedaron fuera.
 - **Backend.** Maven con Java 21 ejecutó 15 pruebas de API, acceso y catálogo sin fallos y generó el JAR ejecutable desde una copia temporal. Las 13 pruebas de integración MySQL figuran aprobadas en los informes Surefire existentes. El entorno de revisión impidió conectar con la instancia MySQL temporal, por lo que esa suite queda pendiente de repetir. Sus pruebas usan catálogo y respuestas de servicios externos simulados. [Pruebas de integración](backend/src/test/java/com/latam/fashion/order/service/CheckoutMySqlTest.java)
-- **Servicios externos.** Queda pendiente comprobar una compra contra el sandbox de cada pasarela, entregas con Resend y el despliegue integrado en AWS.
+- **Servicios externos.** Queda pendiente comprobar una compra contra PayPal Sandbox, entregas con Resend y el despliegue integrado en AWS.
 
 ## Riesgos y brechas prioritarias
 
@@ -50,17 +50,17 @@ Revisión del 7 de diciembre de 2026. El alcance es completar el MVP de compra c
 
 1. Hacer recuperable el retorno cuando el navegador cambia de pestaña o falla la red. Usar una referencia privada y de vida limitada, separada de la clave que protege la creación idempotente. Mantener los reintentos de verificación acotados y distinguir cancelación, rechazo, confirmación pendiente y error temporal. Limpiar la URL al consumir el retorno. Conservar el carrito hasta confirmar el pago en servidor.
 2. Reducir el tiempo bajo bloqueo de fila al crear o capturar en la pasarela. Persistir el intento, llamar con una clave estable cuando el proveedor la admita, y aplicar el resultado verificado en una transacción corta. Verificar una captura de resultado incierto con la pasarela antes de iniciar otra. Acordar cuándo se libera stock tras un rechazo definitivo y cuándo se permite reintentar la misma reserva.
-3. Dar a conciliación un estado y un responsable. Alertar sobre pago tardío, segundo pago confirmado o reversión. Verificar los eventos de reversión admitidos por cada pasarela en sandbox, distinguir reversión parcial de total y bloquear el despacho automático de pedidos con un conflicto pendiente. Registrar la resolución y la referencia de cualquier devolución efectuada manualmente en la pasarela.
+3. Dar a conciliación un estado y un responsable. Alertar sobre pago tardío, segundo pago confirmado o reversión. Verificar los eventos de reversión admitidos por PayPal Sandbox, distinguir reversión parcial de total y bloquear el despacho automático de pedidos con un conflicto pendiente. Registrar la resolución y la referencia de cualquier devolución efectuada manualmente en la pasarela.
 
 **Salida verificable.** Un timeout al volver de PayPal, una recarga o la pérdida de pestaña tienen una ruta de recuperación. Un evento duplicado o fuera de orden deja un solo efecto de negocio. La reserva vencida devuelve el stock una sola vez y el pago tardío queda visible para conciliación con el despacho bloqueado. El segundo pago o una reversión quedan auditados. Cubre CA-05 a CA-13.
 
 ### 4. Demostrar el MVP en un entorno de pruebas · P0
 
 1. Automatizar compilación y pruebas de React y Spring, incluyendo MySQL con Flyway en un esquema desechable y un recorrido de catálogo contra DynamoDB Local. Publicar `dist/` y el JAR como artefactos versionados. Documentar el arranque local, separar variables por entorno y corregir la descripción inicial del README, que todavía habla de memoria y pagos simulados.
-2. Levantar el entorno de la guía con catálogo y clientes ficticios. Probar en navegador móvil y de escritorio compra como invitado, aprobación, cancelación y rechazo con las dos pasarelas, además de retorno sin red, webhook reintentado, stock agotado, 50 reintentos idénticos y dos compradores para la última unidad. Verificar rastreo, panel y moderación.
+2. Levantar el entorno de la guía con catálogo y clientes ficticios. Probar en navegador móvil y de escritorio compra como invitado, aprobación, cancelación y rechazo con PayPal Sandbox, además de retorno sin red, webhook reintentado, stock agotado, 50 reintentos idénticos y dos compradores para la última unidad. Verificar rastreo, panel y moderación.
 3. Registrar evidencia de una notificación entregada por Resend para cada estado exigido por CA-27. Añadir una comprobación de salud para el proceso y otra de disponibilidad para sus dependencias. Verificar alertas sobre ausencia de configuración, cola atrasada, fallos de entrega, reservas vencidas y conciliaciones. Ensayar la restauración de respaldos y verificar los saldos, pedidos y fichas de un entorno recuperado.
 
-**Salida verificable.** Desde una URL HTTPS de pruebas se completa una compra con cada pasarela, se ve el pedido en el panel y en rastreo, se registra una guía válida para el escenario de prueba y llegan los avisos. Los resultados indican qué CA se probaron con servicios simulados y cuáles se verificaron de punta a punta.
+**Salida verificable.** Desde una URL HTTPS de pruebas se completa una compra con PayPal Sandbox, se ve el pedido en el panel y en rastreo, se registra una guía válida para el escenario de prueba y llegan los avisos. Los resultados indican qué CA se probaron con servicios simulados y cuáles se verificaron de punta a punta.
 
 ### 5. Completar catálogo, entrega y posventa · P1
 
@@ -73,7 +73,7 @@ Revisión del 7 de diciembre de 2026. El alcance es completar el MVP de compra c
 
 ## Decisiones y mejoras adicionales
 
-- **Corte de referencia.** P0 se propone como condición para publicar y aceptar el entorno de pruebas. P1 cierra brechas del PRD y prepara la operación con datos reales. La primera validación conserva el cobro en MXN de los sandboxes.
+- **Corte de referencia.** P0 se propone como condición para publicar y aceptar el entorno de pruebas. P1 cierra brechas del PRD y prepara la operación con datos reales. La primera validación conserva el cobro en MXN de PayPal Sandbox.
 - **Decisiones de operación.** Confirmar destinos iniciales y datos de entrega, duración de la verificación de tarifas, responsable de conciliación y política de pagos tardíos y devoluciones. Mantener tarifas y catálogos de demostración en el perfil de desarrollo.
 - **Antes de cobros reales.** Validar con cuentas comerciales las comisiones efectivas y la liquidación, aprobar las políticas que verá el comprador, comprobar rotación de secretos y recuperación desde respaldos con responsables asignados. La guía deja la activación de cobros reales para otro corte.
 
@@ -85,4 +85,10 @@ Revisión del 7 de diciembre de 2026. El alcance es completar el MVP de compra c
 - **Navegador y proveedores.** En Chrome de 412 y 1440 px se verificaron el catálogo, el paso al checkout, la ayuda y los campos de entrega con respuestas de prueba. También se reprodujo un fallo de red en el retorno desde una pestaña nueva y se confirmó la recuperación. Las pruebas Java ejercitaron pagos, webhooks y correo con respuestas simuladas.
 - **Punto 5.** El panel permite editar el esquema de filtros por categoría, los atributos de fichas y la fuente, fecha y datos de entrega por destino. La tienda muestra la información de ayuda con las tarifas persistidas. Los pedidos enviados o entregados admiten notas internas de devolución. El rastreo de invitado conserva el acceso por correo y número de pedido. Un historial de invitado requeriría acordar CA-23 y habilitar una verificación adicional por correo.
 
-La aceptación en HTTPS queda pendiente de una cuenta AWS de pruebas, DNS y certificado, cuentas sandbox de PayPal y Mercado Pago, y remitente verificado en Resend. En ese entorno faltan las compras y reembolsos reales de sandbox, la entrega de los tres avisos de CA-27, los avisos operativos y el ensayo de restauración de RDS y DynamoDB. [Recorrido de aceptación](deploy/README.md#compra-incidencias-y-restauración)
+La aceptación en HTTPS queda pendiente de una cuenta AWS de pruebas, DNS y certificado, cuentas sandbox de PayPal, y remitente verificado en Resend. En ese entorno faltan las compras y reembolsos reales de sandbox, la entrega de los tres avisos de CA-27, los avisos operativos y el ensayo de restauración de RDS y DynamoDB. [Recorrido de aceptación](deploy/README.md#compra-incidencias-y-restauración)
+
+## Actualización del 8 de diciembre de 2026
+
+La cesta y la compra ahora requieren una cuenta de comprador. La migración V11 guarda las cestas en MySQL y vincula los pedidos nuevos a su cuenta. Para CA-23, **Mis compras** muestra el historial de esa cuenta. Los pedidos antiguos se vinculan mediante un código enviado al correo de compra y conservan el rastreo individual por número y correo.
+
+Pasaron 30 pruebas Java, incluidas 15 con MySQL, y 6 de frontend. En Chrome, con datos simulados, se comprobó que el registro vuelve a la prenda elegida y que la cesta reaparece al recargar tanto en móvil como en escritorio. Queda por repetir el recorrido con PayPal Sandbox y Resend en HTTPS.

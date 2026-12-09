@@ -49,9 +49,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             Exception ex, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         ApiError error = switch (status.value()) {
             case 400 -> new ApiError("INVALID_INPUT", "La solicitud contiene datos inválidos.");
+            case 401 -> new ApiError("AUTHENTICATION_REQUIRED", ex instanceof ResponseStatusException missing
+                    && missing.getReason() != null ? missing.getReason() : "Se requiere iniciar sesión.");
             case 404 -> new ApiError("NOT_FOUND", "No se encontró el recurso.");
             case 409 -> new ApiError("CATALOG_CONFLICT", ex instanceof ResponseStatusException conflict
                     && conflict.getReason() != null ? conflict.getReason() : "La solicitud entra en conflicto con los datos actuales.");
+            case 503 -> new ApiError("SERVICE_UNAVAILABLE", ex instanceof ResponseStatusException unavailable
+                    && unavailable.getReason() != null ? unavailable.getReason() : "El servicio no está disponible.");
             default -> new ApiError("REQUEST_FAILED", "No se pudo procesar la solicitud.");
         };
         return super.handleExceptionInternal(ex, error, headers, status, request);

@@ -60,18 +60,12 @@ quickui:
   costs:
     paypal-percent: ${QUICKUI_PAYPAL_FEE_PERCENT:}
     paypal-fixed: ${QUICKUI_PAYPAL_FEE_FIXED_MXN:}
-    mercadopago-percent: ${QUICKUI_MP_FEE_PERCENT:}
-    mercadopago-fixed: ${QUICKUI_MP_FEE_FIXED_MXN:}
   mail:
     sender: ${QUICKUI_MAIL_SENDER:}
     api-key: ${QUICKUI_RESEND_API_KEY:}
   payments:
-    mercado-pago-enabled: ${QUICKUI_MP_ENABLED:false}
     paypal-enabled: ${QUICKUI_PAYPAL_ENABLED:false}
     public-origin: ${QUICKUI_PAYMENT_PUBLIC_ORIGIN:}
-    mercado-pago-token: ${QUICKUI_MP_TEST_ACCESS_TOKEN:}
-    mercado-pago-collector-id: ${QUICKUI_MP_COLLECTOR_ID:}
-    mercado-pago-webhook-secret: ${QUICKUI_MP_WEBHOOK_SECRET:}
     paypal-client-id: ${QUICKUI_PAYPAL_CLIENT_ID:}
     paypal-secret: ${QUICKUI_PAYPAL_SECRET:}
     paypal-merchant-id: ${QUICKUI_PAYPAL_MERCHANT_ID:}

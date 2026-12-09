@@ -29,6 +29,9 @@ public class OrderItem {
     private int quantity;
     @Column(columnDefinition = "TEXT")
     private String presentationSnapshot;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.CHAR)
+    @Column(length = 36)
+    private String cartLineId;
 
     public OrderItem() {}
 
@@ -47,4 +50,5 @@ public class OrderItem {
     @JsonIgnore
     public String getPresentationSnapshot() { return presentationSnapshot; }
     public void setPresentationSnapshot(String value) { presentationSnapshot = value; }
+    public void setCartLineId(String value) { cartLineId = value; }
 }

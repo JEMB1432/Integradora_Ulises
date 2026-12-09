@@ -1,0 +1,144 @@
+@layer components {
+  .buyer-dialog {
+    width: min(calc(100% - 24px), 860px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    overflow: auto;
+    border-radius: var(--aura-radius);
+    background: var(--aura-panel);
+    color: var(--aura-text);
+  }
+
+  .buyer-dialog-layout {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .buyer-dialog-close {
+    position: absolute;
+    z-index: 1;
+    top: 12px;
+    right: 12px;
+    --aura-focus: var(--aura-light-blue);
+    background: #383838;
+    color: var(--aura-white);
+  }
+
+  .buyer-dialog-close:hover:not(:disabled) { background: #494949; color: var(--aura-white); }
+
+  .buyer-welcome {
+    display: grid;
+    align-content: center;
+    gap: 12px;
+    padding: 24px 60px 24px 20px;
+    background: #242424;
+    color: var(--aura-muted-dark);
+    font-size: .875rem;
+  }
+
+  .buyer-welcome-title {
+    max-width: 13ch;
+    font: 600 clamp(1.65rem, 6vw, 2.1rem)/1.05 var(--font-display);
+    letter-spacing: -.03em;
+    text-wrap: balance;
+    color: var(--aura-white);
+  }
+
+  .buyer-welcome p:last-child { max-width: 28ch; }
+  .buyer-dialog-content { padding: 20px; }
+
+  .buyer-mode-switch {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 4px;
+    border: 1px solid var(--aura-line);
+    border-radius: 12px;
+    background: var(--aura-canvas);
+  }
+
+  .buyer-mode-switch::before {
+    position: absolute;
+    z-index: -1;
+    inset: 4px auto 4px 4px;
+    width: calc((100% - 8px) / 2);
+    border: 1px solid var(--aura-line);
+    border-radius: 8px;
+    background: var(--aura-panel);
+    content: "";
+    transition: transform var(--aura-dialog-duration) var(--aura-entry);
+  }
+
+  .buyer-dialog-content[data-register=true] .buyer-mode-switch::before { transform: translateX(100%); }
+  .buyer-mode-switch button {
+    min-height: 44px;
+    padding: 6px 4px;
+    border-radius: 8px;
+    color: var(--aura-muted);
+    font-size: .875rem;
+    font-weight: 650;
+  }
+
+  .buyer-mode-switch button[aria-pressed=true],
+  .buyer-mode-switch button:hover:not(:disabled) { color: var(--aura-link); }
+
+  .buyer-mode-heading {
+    margin: 18px 0 14px;
+    font: 600 clamp(1.75rem, 3vw, 2.25rem)/1.1 var(--font-display);
+    letter-spacing: -.025em;
+  }
+
+  .buyer-mode-heading,
+  .buyer-dialog-content[data-register=true] .buyer-mode-field {
+    animation: buyer-mode-enter var(--aura-dialog-duration) var(--aura-entry) both;
+  }
+
+  @keyframes buyer-mode-enter {
+    from { opacity: .6; transform: translateY(5px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .buyer-account-form {
+    --buyer-field-gap: 12px;
+    display: grid;
+    gap: var(--buyer-field-gap);
+    font-size: .875rem;
+  }
+
+  /* Registration fields still size the form in sign-in mode. */
+  .buyer-dialog-content[data-register=false] :is(.buyer-mode-field, .buyer-input-hint) {
+    order: 1;
+    visibility: hidden;
+  }
+  .buyer-account-form label { display: block; margin-bottom: 4px; font-weight: 650; }
+  .buyer-account-form input {
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 1px solid var(--aura-control);
+    border-radius: 8px;
+    font-size: 1rem;
+  }
+
+  .buyer-password-control { position: relative; }
+  .buyer-password-control input { padding-right: 50px; }
+  .buyer-password-control .icon-button { position: absolute; top: 2px; right: 2px; color: var(--aura-muted); }
+  .buyer-input-hint { margin-top: calc(5px - var(--buyer-field-gap)); color: var(--aura-muted); }
+  .buyer-submit { min-height: 48px; justify-content: space-between; margin-top: 4px; }
+
+  @media (min-width: 700px) {
+    .buyer-dialog-layout { min-height: 440px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+    .buyer-dialog-close {
+      --aura-focus: light-dark(var(--aura-blue), var(--aura-light-blue));
+      background: var(--aura-canvas);
+      color: var(--aura-text);
+    }
+    .buyer-dialog-close:hover:not(:disabled) { background: var(--color-surface-container-high); color: var(--aura-link); }
+    .buyer-welcome { padding: clamp(28px, 4vw, 48px); font-size: 1rem; }
+    .buyer-welcome-title { font-size: clamp(2.25rem, 4.5vw, 3rem); }
+    .buyer-dialog-content { align-self: center; padding: 64px clamp(28px, 4vw, 48px) 32px; }
+  }
+}

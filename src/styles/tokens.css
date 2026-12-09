@@ -1,0 +1,95 @@
+:root {
+  color-scheme: light dark;
+  --aura-charcoal: #141414;
+  --aura-blue: #0b6af8;
+  --aura-blue-hover: #0956cf;
+  --aura-white: #fff;
+  --aura-light-blue: #72aaff;
+  --aura-muted-dark: #b8bec1;
+  --aura-canvas: light-dark(#f1f3f2, #17191b);
+  --aura-panel: light-dark(var(--aura-white), #212427);
+  --aura-text: light-dark(var(--aura-charcoal), #f0f2f3);
+  --aura-link: light-dark(var(--aura-blue-hover), #88b9ff);
+  --aura-muted: light-dark(#4e5559, #bcc3c9);
+  --aura-control: light-dark(#777f85, #838d97);
+  --aura-line: light-dark(#d3d8d6, #3c454d);
+  --aura-error: light-dark(#a32630, #ffb2b8);
+  --aura-success: light-dark(#186342, #92ddb8);
+  --aura-warning: light-dark(#834f12, #ffd39b);
+  --aura-radius: 12px;
+  --aura-gutter: clamp(16px, 4vw, 64px);
+  --aura-section: clamp(48px, 7vw, 112px);
+  --aura-entry: cubic-bezier(.22, 1, .36, 1);
+  --aura-dialog-duration: 500ms;
+  --aura-focus: light-dark(var(--aura-blue), var(--aura-light-blue));
+}
+
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+
+@theme static inline {
+  --color-surface: var(--aura-canvas);
+  --color-surface-dim: light-dark(#dce1df, #141619);
+  --color-surface-bright: light-dark(var(--aura-white), #373e45);
+  --color-surface-container-lowest: var(--aura-panel);
+  --color-surface-container-low: light-dark(#f7f8f7, #25292d);
+  --color-surface-container: light-dark(#e9ecea, #2a2e33);
+  --color-surface-container-high: light-dark(#e3e8e5, #30363b);
+  --color-surface-container-highest: light-dark(#dce1df, #373e45);
+  --color-on-surface: var(--aura-text);
+  --color-on-surface-variant: var(--aura-muted);
+  --color-inverse-surface: var(--aura-text);
+  --color-inverse-on-surface: var(--aura-panel);
+  --color-outline: var(--aura-control);
+  --color-outline-variant: var(--aura-line);
+  --color-surface-tint: var(--aura-blue);
+  --color-surface-variant: var(--color-surface-container);
+  --color-primary: var(--aura-link);
+  --color-on-primary: light-dark(var(--aura-white), #112138);
+  --color-primary-container: light-dark(#e1eeff, #233955);
+  --color-on-primary-container: light-dark(#0849ae, #bdd7ff);
+  --color-inverse-primary: var(--aura-light-blue);
+  --color-secondary: var(--aura-success);
+  --color-on-secondary: light-dark(var(--aura-white), #102b20);
+  --color-secondary-container: light-dark(#e1f1e8, #203c31);
+  --color-on-secondary-container: var(--aura-success);
+  --color-tertiary: var(--aura-muted);
+  --color-on-tertiary: light-dark(var(--aura-white), var(--aura-charcoal));
+  --color-tertiary-container: var(--color-surface-container);
+  --color-on-tertiary-container: var(--aura-muted);
+  --color-error: var(--aura-error);
+  --color-on-error: light-dark(var(--aura-white), #45131b);
+  --color-error-container: light-dark(#ffe7e8, #48262e);
+  --color-on-error-container: var(--aura-error);
+  --color-warning-container: light-dark(#fef3c7, #47341e);
+  --color-on-warning-container: var(--aura-warning);
+  --color-primary-fixed: var(--color-primary-container);
+  --color-primary-fixed-dim: light-dark(#c9deff, #2d4566);
+  --color-on-primary-fixed: light-dark(#083e94, #d7e7ff);
+  --color-on-primary-fixed-variant: var(--color-on-primary-container);
+  --color-secondary-fixed: var(--color-secondary-container);
+  --color-secondary-fixed-dim: light-dark(#cbe8d7, #2a4b3e);
+  --color-on-secondary-fixed: light-dark(#10492f, #b4eed0);
+  --color-on-secondary-fixed-variant: var(--aura-success);
+  --color-tertiary-fixed: var(--color-surface-container);
+  --color-tertiary-fixed-dim: var(--color-surface-container-highest);
+  --color-on-tertiary-fixed: var(--aura-text);
+  --color-on-tertiary-fixed-variant: var(--aura-muted);
+  --color-background: var(--aura-canvas);
+  --color-on-background: var(--aura-text);
+}
+
+@theme {
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
+  --font-sans: 'DM Sans', sans-serif;
+  --font-display: 'Outfit', sans-serif;
+  --shadow-soft: 0 4px 12px rgb(20 20 20 / 0.08);
+  --shadow-lifted: 0 12px 32px rgb(20 20 20 / 0.16);
+}
+
+

@@ -30,8 +30,12 @@ public final class Checkout {
     public record Request(@NotBlank @Email @Size(max = 254) String customerEmail,
                           @NotBlank @Size(max = 120) String customerName,
                           @NotNull @Valid Address shippingAddress,
-                          @NotBlank @Pattern(regexp = "mercadopago|paypal") String paymentMethod,
-                          @NotEmpty @Size(max = 50) List<@NotNull @Valid Line> items) {}
+                          @NotBlank @Pattern(regexp = "paypal") String paymentMethod,
+                          @NotEmpty @Size(max = 50) List<@NotNull @Valid Line> items) {
+        public Request withEmail(String email) {
+            return new Request(email, customerName, shippingAddress, paymentMethod, items);
+        }
+    }
 
     public record OrderRequest(@NotNull @Valid Request checkout,
                                @NotBlank @Pattern(regexp = "[a-zA-Z0-9_-]{16,100}") String idempotencyKey,
